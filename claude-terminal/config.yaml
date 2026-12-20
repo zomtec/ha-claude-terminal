@@ -44,7 +44,7 @@ options:
   claude_extra_args: ""
   ha_smart_context: true
   enable_ha_mcp: true
-  ha_mcp_version: "7.11.0"
+  ha_mcp_version: "9.5.0"
   persistent_apk_packages: []
   persistent_pip_packages: []
 schema:

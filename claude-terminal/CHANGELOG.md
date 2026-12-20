@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### ⬆️ ha-mcp 9.5.0 by default, on Python 3.14
+The default `ha_mcp_version` moves from 7.11.0 to 9.5.0, and ha-mcp now runs
+on Python 3.14, which ha-mcp 9.3.0 and later require. A pinned older
+release keeps running on Python 3.13. 7.11.0 does not exit on SIGTERM/SIGINT while
+its stdin is still open (homeassistant-ai/ha-mcp#2027, fixed in later
+releases), which left orphaned ha-mcp processes filling RAM and swap.
+ha-mcp 9.4.0 and later need Home Assistant 2026.12; on older Home Assistant
+pin an earlier release in `ha_mcp_version`. Some tools were renamed since
+7.11.0 (e.g. `ha_manage_addon` -> `ha_manage_app`), so check permission
+allow/deny rules that name them.
+
+### 🧹 `enable_ha_mcp: false` removes the MCP server again
+Turning the option off used to skip setup but leave an earlier
+registration in place, so Claude kept starting ha-mcp. It is now removed
+at the next start.
+
 ## 2.7.0
 
 ### 🔒 Only Home Assistant can reach the terminal
