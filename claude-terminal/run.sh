@@ -389,25 +389,51 @@ start_login_url_watcher() {
     fi
 }
 
+# Remote Control mode: off, interactive (`claude --remote-control`, the
+# terminal session is also drivable from the Claude app) or server
+# (`claude remote-control`, a server that starts sessions on demand for
+# claude.ai/code, the Claude app and project threads). remote_control_mode
+# wins when set; otherwise enable_remote_control keeps its old meaning
+# (true = interactive), so existing configurations behave as before.
+get_remote_control_mode() {
+    local mode
+    mode=$(bashio::config 'remote_control_mode' '') || mode=""
+    case "$mode" in
+        off|interactive|server)
+            echo "$mode"
+            return 0
+            ;;
+    esac
+
+    if [ "$(bashio::config 'enable_remote_control' 'false')" = "true" ]; then
+        echo "interactive"
+    else
+        echo "off"
+    fi
+}
+
 # Build extra flags for every claude launch.
 # The value is parsed once, by the shell tmux starts the session command
 # with, so ordinary quoting works: --append-system-prompt 'be terse' arrives
 # as a single argument.
+#
+# In server mode the flags go after `remote-control`, which accepts only its
+# own flags (--debug-file, --permission-mode, --capacity, ...): a global
+# claude flag such as --dangerously-skip-permissions there stops the server
+# at startup, so it is left out (warn_remote_control says so).
 build_claude_flags() {
+    local mode="$1"
     local flags=""
 
-    if [ "$(bashio::config 'dangerously_skip_permissions' 'false')" = "true" ]; then
+    if [ "$mode" != "server" ] \
+        && [ "$(bashio::config 'dangerously_skip_permissions' 'false')" = "true" ]; then
         flags="--dangerously-skip-permissions"
     fi
 
-    # Remote Control: the *interactive* flag, not `claude remote-control`
-    # server mode. The session stays typeable in the browser and also shows
-    # up in the Claude app / claude.ai/code, where it can be driven from a
-    # phone. Server mode would be a second, headless claude process that
-    # exits after ~10 minutes offline — as the tmux session command that
-    # would take the terminal down with it. The session name is fixed:
-    # the default is the container hostname, an opaque hex slug.
-    if [ "$(bashio::config 'enable_remote_control' 'false')" = "true" ]; then
+    # Interactive Remote Control: the terminal session itself shows up in
+    # the Claude app / claude.ai/code. The session name is fixed: the
+    # default is the container hostname, an opaque hex slug.
+    if [ "$mode" = "interactive" ]; then
         flags="${flags:+$flags }--remote-control 'Home Assistant'"
     fi
 
@@ -454,15 +480,36 @@ export_oauth_token() {
 
 # The command tmux runs inside the session. tmux hands this string to a
 # shell, which is the single parse claude_extra_args goes through.
+#
+# Server mode runs `claude remote-control` under remote-control-server.sh,
+# which restarts it whenever it exits: the server gives up after an extended
+# network outage (roughly 10 minutes, per the Claude Code docs) and can also
+# end for other reasons. Without the loop the host would stay unreachable
+# until someone opens the panel or restarts the add-on.
 get_session_command() {
-    local flags="$1"
+    local flags="$1" mode="$2"
 
-    if [ "$(bashio::config 'auto_launch_claude' 'true')" = "true" ]; then
-        echo "claude${flags:+ $flags}"
-    else
+    if [ "$(bashio::config 'auto_launch_claude' 'true')" != "true" ]; then
         # Shell mode: banner + interactive bash, still inside tmux for
         # reconnect persistence. Run 'claude' manually when ready.
         echo "/usr/local/bin/welcome --shell"
+        return 0
+    fi
+
+    if [ "$mode" = "server" ]; then
+        local name spawn
+        name=$(bashio::config 'remote_control_name' 'Home Assistant') || name=""
+        if [ -z "$name" ] || [ "$name" = "null" ]; then
+            name="Home Assistant"
+        fi
+        spawn=$(bashio::config 'remote_control_spawn' 'same-dir') || spawn=""
+        case "$spawn" in
+            same-dir|worktree|session) ;;
+            *) spawn="same-dir" ;;
+        esac
+        echo "/opt/scripts/remote-control-server.sh $(printf '%q' "$name") ${spawn}${flags:+ $flags}"
+    else
+        echo "claude${flags:+ $flags}"
     fi
 }
 
@@ -490,22 +537,34 @@ start_session_now() {
 # to; say so at boot rather than leaving the user to find out in the
 # terminal. Nothing here is fatal — Claude reports the actual failure.
 warn_remote_control() {
-    local flags="$1"
-    [[ "$flags" == *"--remote-control"* ]] || return 0
+    local flags="$1" mode="$2"
+    [ "$mode" != "off" ] || return 0
 
     if [ "$(bashio::config 'auto_launch_claude' 'true')" != "true" ]; then
-        bashio::log.warning "enable_remote_control has no effect in shell mode (auto_launch_claude=false); run 'claude --remote-control' yourself"
+        bashio::log.warning "Remote Control (${mode}) has no effect in shell mode (auto_launch_claude=false); run 'claude --remote-control' or 'claude remote-control' yourself"
         return 0
     fi
 
-    bashio::log.info "Remote Control enabled: the session appears as 'Home Assistant' in the Claude app and claude.ai/code"
+    if [ "$mode" = "server" ]; then
+        bashio::log.info "Remote Control server mode: sessions are started on demand from the Claude app, claude.ai/code and project threads. The terminal shows the server status instead of a chat; it is restarted automatically whenever it exits."
+        if [ "$(bashio::config 'enable_remote_control' 'false')" = "true" ]; then
+            bashio::log.warning "enable_remote_control is ignored because remote_control_mode is 'server'"
+        fi
+        if [ "$(bashio::config 'dangerously_skip_permissions' 'false')" = "true" ]; then
+            bashio::log.warning "dangerously_skip_permissions has no effect in server mode (claude remote-control does not accept it); use --permission-mode in claude_extra_args instead"
+        fi
+        if [[ "$flags" == *"remote-control"* ]]; then
+            bashio::log.warning "claude_extra_args contains 'remote-control'; with remote_control_mode 'server' it should hold only server flags such as --debug-file"
+        fi
+    else
+        bashio::log.info "Remote Control enabled: the session appears as 'Home Assistant' in the Claude app and claude.ai/code"
+        if [[ "$flags" == *"--dangerously-skip-permissions"* ]]; then
+            bashio::log.warning "dangerously_skip_permissions + Remote Control: any device signed in to this Claude account can drive an unprompted root shell with write access to /config."
+        fi
+    fi
 
     if bashio::config.has_value 'claude_code_oauth_token'; then
         bashio::log.warning "Remote Control requires a full claude.ai login; the claude_code_oauth_token from 'claude setup-token' cannot establish it. Claude will report this when it starts."
-    fi
-
-    if [[ "$flags" == *"--dangerously-skip-permissions"* ]]; then
-        bashio::log.warning "dangerously_skip_permissions + Remote Control: any device signed in to this Claude account can drive an unprompted root shell with write access to /config."
     fi
 }
 
@@ -548,8 +607,9 @@ start_ingress_proxy() {
 start_web_terminal() {
     # Loopback only: nginx (start_ingress_proxy) owns the add-on's port 7681
     local port=7682
-    local flags
-    flags=$(build_claude_flags)
+    local flags rc_mode
+    rc_mode=$(get_remote_control_mode)
+    flags=$(build_claude_flags "$rc_mode")
 
     if [[ "$flags" == *"--dangerously-skip-permissions"* ]]; then
         bashio::log.warning "=========================================================="
@@ -560,10 +620,10 @@ start_web_terminal() {
         bashio::log.warning "=========================================================="
     fi
 
-    warn_remote_control "$flags"
+    warn_remote_control "$flags" "$rc_mode"
 
     local session_command workdir
-    session_command=$(get_session_command "$flags")
+    session_command=$(get_session_command "$flags" "$rc_mode")
     workdir=$(get_working_directory)
 
     bashio::log.info "Starting web terminal on loopback port ${port}, served on 7681 via nginx (auto_launch_claude=$(bashio::config 'auto_launch_claude' 'true'))"
