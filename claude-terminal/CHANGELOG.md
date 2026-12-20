@@ -2,21 +2,9 @@
 
 ## Unreleased
 
-### ✨ `remote_control_mode: server` — Remote Control server mode with restart
-New option `remote_control_mode` (`off`, `interactive`, `server`). It
-replaces `enable_remote_control`, which is removed (**breaking**: if you had it on, set
-`remote_control_mode: interactive` after updating). `server`
-runs `claude remote-control` as the session command, so the Claude app,
-claude.ai/code and Claude Code project threads can start their own sessions
-on the host. `scripts/remote-control-server.sh` restarts the server whenever
-it exits (it gives up after an extended network outage), with a back-off
-from 10 s to 5 min, and logs each exit to the terminal and the add-on log.
-`remote_control_name` and `remote_control_spawn` set the server name and
-spawn mode.
-
-Until now this needed a shell loop in `claude_extra_args`; if you use one,
-clear `claude_extra_args` (or leave only server flags such as
-`--debug-file`) when switching to the option.
+### ✨ Remote Control server mode
+New option `remote_control_mode` (`off`, `interactive`, `server`) with `remote_control_name` and `remote_control_spawn`; `server` restarts `claude remote-control` whenever it exits.
+**Breaking:** `enable_remote_control` is removed; set `remote_control_mode: interactive` instead. A restart loop in `claude_extra_args` is no longer needed.
 
 ## 2.7.0
 

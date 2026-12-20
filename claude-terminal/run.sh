@@ -389,10 +389,7 @@ start_login_url_watcher() {
     fi
 }
 
-# Remote Control mode: off, interactive (`claude --remote-control`, the
-# terminal session is also drivable from the Claude app) or server
-# (`claude remote-control`, a server that starts sessions on demand for
-# claude.ai/code, the Claude app and project threads).
+# Remote Control mode: off, interactive or server.
 get_remote_control_mode() {
     local mode
     mode=$(bashio::config 'remote_control_mode' 'off') || mode=""
@@ -406,11 +403,8 @@ get_remote_control_mode() {
 # The value is parsed once, by the shell tmux starts the session command
 # with, so ordinary quoting works: --append-system-prompt 'be terse' arrives
 # as a single argument.
-#
-# In server mode the flags go after `remote-control`, which accepts only its
-# own flags (--debug-file, --permission-mode, --capacity, ...): a global
-# claude flag such as --dangerously-skip-permissions there stops the server
-# at startup, so it is left out (warn_remote_control says so).
+# Server mode: `remote-control` rejects global flags such as
+# --dangerously-skip-permissions, so it is left out.
 build_claude_flags() {
     local mode="$1"
     local flags=""
@@ -420,9 +414,7 @@ build_claude_flags() {
         flags="--dangerously-skip-permissions"
     fi
 
-    # Interactive Remote Control: the terminal session itself shows up in
-    # the Claude app / claude.ai/code. The session name is fixed: the
-    # default is the container hostname, an opaque hex slug.
+    # Fixed name: the default would be the container's hex hostname.
     if [ "$mode" = "interactive" ]; then
         flags="${flags:+$flags }--remote-control 'Home Assistant'"
     fi
@@ -470,12 +462,7 @@ export_oauth_token() {
 
 # The command tmux runs inside the session. tmux hands this string to a
 # shell, which is the single parse claude_extra_args goes through.
-#
-# Server mode runs `claude remote-control` under remote-control-server.sh,
-# which restarts it whenever it exits: the server gives up after an extended
-# network outage (roughly 10 minutes, per the Claude Code docs) and can also
-# end for other reasons. Without the loop the host would stay unreachable
-# until someone opens the panel or restarts the add-on.
+# Server mode runs under remote-control-server.sh, which restarts it.
 get_session_command() {
     local flags="$1" mode="$2"
 
