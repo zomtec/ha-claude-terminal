@@ -51,6 +51,34 @@ ha_mcp_remove_downloads() {
     fi
 }
 
+# ha-mcp keeps its own data (settings, backups, logs) here instead of
+# loose in /data.
+readonly HA_MCP_DATA_DIR="/data/ha-mcp"
+
+# Move ha-mcp files an earlier start left in /data (names as of 9.5.0).
+ha_mcp_move_data() {
+    local entry moved=false
+    mkdir -p "$HA_MCP_DATA_DIR" || return 0
+    if [ -d /data/ha_mcp_backups ] && [ ! -e "$HA_MCP_DATA_DIR/backups" ]; then
+        mv /data/ha_mcp_backups "$HA_MCP_DATA_DIR/backups" && moved=true
+    fi
+    for entry in /data/logs /data/tool_config.json \
+        /data/tool_metadata.json /data/backup_settings.json \
+        /data/feature_flags.json /data/theme_prefs.json \
+        /data/approval_pin.json /data/tool_policy.json \
+        /data/entity_visibility.json /data/oauth_clients.json \
+        /data/oauth_hmac_secret /data/hacs_refresh_marker_*.json \
+        /data/settings_ui_disabled /data/sidecar.log /data/ui.state \
+        /data/ui.url /data/ui.pid /data/files.lock /data/spawn.lock; do
+        [ -e "$entry" ] || continue
+        [ -e "$HA_MCP_DATA_DIR/$(basename "$entry")" ] && continue
+        mv "$entry" "$HA_MCP_DATA_DIR/" && moved=true
+    done
+    if [ "$moved" = "true" ]; then
+        bashio::log.info "Moved ha-mcp data from /data to ${HA_MCP_DATA_DIR}"
+    fi
+}
+
 # Check if ha-mcp setup should be enabled
 configure_ha_mcp_server() {
     local enable_ha_mcp
@@ -99,6 +127,8 @@ configure_ha_mcp_server() {
     # "Setting up ha-mcp" forever. These are local config edits — 30s is ample.
     timeout 30 claude mcp remove home-assistant >/dev/null 2>&1 || true
 
+    ha_mcp_move_data
+
     # Remove Pythons the configured version does not use.
     local installed
     for installed in $(ha_mcp_installed_pythons); do
@@ -122,6 +152,8 @@ configure_ha_mcp_server() {
         --env "HOMEASSISTANT_URL=http://supervisor/core" \
         --env 'HOMEASSISTANT_TOKEN=${SUPERVISOR_TOKEN}' \
         --env "HA_MCP_DISABLE_SETTINGS_UI=${settings_ui_off}" \
+        --env "HA_MCP_CONFIG_DIR=${HA_MCP_DATA_DIR}" \
+        --env "HAMCP_BACKUP_DIR=${HA_MCP_DATA_DIR}/backups" \
         -- uvx --python "$python" --index-strategy unsafe-best-match "ha-mcp@${version}"; then
         bashio::log.info "ha-mcp ${version} configured for Claude Code"
 
@@ -133,7 +165,7 @@ configure_ha_mcp_server() {
         bashio::log.info "Pre-warming ha-mcp environment in background"
     else
         bashio::log.warning "Failed to configure ha-mcp - continuing without MCP integration"
-        bashio::log.warning "You can manually run: claude mcp add home-assistant --env HOMEASSISTANT_URL=http://supervisor/core --env 'HOMEASSISTANT_TOKEN=\${SUPERVISOR_TOKEN}' --env HA_MCP_DISABLE_SETTINGS_UI=${settings_ui_off} -- uvx --python ${python} --index-strategy unsafe-best-match ha-mcp@${version}"
+        bashio::log.warning "You can manually run: claude mcp add home-assistant --env HOMEASSISTANT_URL=http://supervisor/core --env 'HOMEASSISTANT_TOKEN=\${SUPERVISOR_TOKEN}' --env HA_MCP_DISABLE_SETTINGS_UI=${settings_ui_off} --env HA_MCP_CONFIG_DIR=${HA_MCP_DATA_DIR} --env HAMCP_BACKUP_DIR=${HA_MCP_DATA_DIR}/backups -- uvx --python ${python} --index-strategy unsafe-best-match ha-mcp@${version}"
     fi
 }
 

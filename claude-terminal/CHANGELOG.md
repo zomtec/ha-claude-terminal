@@ -16,6 +16,10 @@ cache and uv-managed Python) at the next start.
 ### ⚙️ `ha_mcp_settings_ui` (default off)
 ha-mcp's settings web UI no longer starts unless this option is on.
 
+### 📁 ha-mcp data in `/data/ha-mcp`
+ha-mcp's own files (settings, backups, logs) move from `/data` into
+`/data/ha-mcp` at the next start. They stay when ha-mcp is turned off.
+
 ## 2.7.0
 
 ### 🔒 Only Home Assistant can reach the terminal
