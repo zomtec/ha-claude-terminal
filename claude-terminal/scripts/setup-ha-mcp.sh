@@ -21,33 +21,40 @@ ha_mcp_python() {
     echo "3.14"
 }
 
-# The Python release the add-on itself last installed for ha-mcp, so cleanup
-# only ever removes that one and never a Python the user set up with uv.
-ha_mcp_python_record() {
-    echo "${XDG_STATE_HOME:-/data/.local/state}/claude-terminal/ha-mcp-python"
+# Minor versions (e.g. 3.13) of the uv-managed Python releases in /data.
+# ha-mcp is the only uv user in this add-on, so every one of them is ours.
+# --no-cache here and below: otherwise uv recreates the cache directory
+# that ha_mcp_remove_downloads has just cleared.
+ha_mcp_installed_pythons() {
+    command -v uv >/dev/null 2>&1 || return 0
+    timeout 30 uv --no-cache python list --only-installed --managed-python 2>/dev/null \
+        | awk '{print $1}' \
+        | sed -nE 's/^[a-z]+-([0-9]+\.[0-9]+)\..*/\1/p' \
+        | sort -u
 }
 
-# Python release recorded for ha-mcp. Add-on releases before this record
-# existed always ran ha-mcp on 3.13, so an existing registration without a
-# record means 3.13.
-ha_mcp_previous_python() {
-    local had_registration="$1" record
-    record=$(ha_mcp_python_record)
-    if [ -s "$record" ]; then
-        cat "$record"
-    elif [ "$had_registration" = "true" ]; then
-        echo "3.13"
+# Remove one managed Python release. Local and bounded, like everything
+# else on the boot path; a failure only costs disk space.
+ha_mcp_uninstall_python() {
+    local python="$1"
+    if timeout 60 uv --no-cache python uninstall "$python" >/dev/null 2>&1; then
+        bashio::log.info "Removed Python ${python}, not used by ha-mcp"
     fi
 }
 
-# Remove a managed Python release that only ha-mcp used. Local and bounded,
-# like everything else on the boot path; a failure only costs disk space.
-ha_mcp_uninstall_python() {
-    local python="$1"
-    [ -n "$python" ] || return 0
+# Remove everything ha-mcp downloaded: the whole uv cache (not in backups,
+# but on disk) and every managed Python release (part of backups).
+ha_mcp_remove_downloads() {
     command -v uv >/dev/null 2>&1 || return 0
-    if timeout 60 uv python uninstall "$python" >/dev/null 2>&1; then
-        bashio::log.info "Removed Python ${python}, no longer used by ha-mcp"
+    local cache_dir
+    if [ -n "$(ha_mcp_installed_pythons)" ] \
+        && timeout 60 uv --no-cache python uninstall --all >/dev/null 2>&1; then
+        bashio::log.info "Removed the uv-managed Python releases"
+    fi
+    cache_dir=$(uv cache dir 2>/dev/null) || cache_dir=""
+    if [ -n "$cache_dir" ] && [ -d "$cache_dir" ] \
+        && timeout 60 uv cache clean >/dev/null 2>&1; then
+        bashio::log.info "Cleared the uv cache"
     fi
 }
 
@@ -60,26 +67,14 @@ configure_ha_mcp_server() {
         # Turning the option off must also undo an earlier registration;
         # otherwise Claude keeps starting ha-mcp with full Home Assistant
         # access. Bounded like the calls below: this runs on the boot path.
-        local had_registration=false
         if timeout 30 claude mcp remove home-assistant >/dev/null 2>&1; then
-            had_registration=true
             bashio::log.info "ha-mcp integration is disabled; removed the existing home-assistant MCP server"
         else
             bashio::log.info "ha-mcp integration is disabled in configuration"
         fi
 
-        # Also drop what ha-mcp downloaded: its uv cache entries (not in
-        # backups, but on disk) and the managed Python it ran on (in backups).
-        local previous_python
-        previous_python=$(ha_mcp_previous_python "$had_registration")
-        if [ "$had_registration" = "true" ] || [ -n "$previous_python" ]; then
-            if command -v uv >/dev/null 2>&1 \
-                && timeout 60 uv cache clean ha-mcp >/dev/null 2>&1; then
-                bashio::log.info "Removed ha-mcp from the uv cache"
-            fi
-            ha_mcp_uninstall_python "$previous_python"
-            rm -f "$(ha_mcp_python_record)"
-        fi
+        # Also drop what ha-mcp downloaded (uv cache and managed Python).
+        ha_mcp_remove_downloads
         return 0
     fi
 
@@ -107,18 +102,14 @@ configure_ha_mcp_server() {
     # startup: a claude binary that wedges (e.g. spinning at 100% CPU on a VM
     # whose virtual CPU masks AVX, #126) would otherwise hang the add-on at
     # "Setting up ha-mcp" forever. These are local config edits — 30s is ample.
-    local had_registration=false
-    if timeout 30 claude mcp remove home-assistant >/dev/null 2>&1; then
-        had_registration=true
-    fi
+    timeout 30 claude mcp remove home-assistant >/dev/null 2>&1 || true
 
-    # A version change can move ha-mcp to another Python release; remove the
-    # one the add-on installed before so it does not linger in /data.
-    local previous_python
-    previous_python=$(ha_mcp_previous_python "$had_registration")
-    if [ -n "$previous_python" ] && [ "$previous_python" != "$python" ]; then
-        ha_mcp_uninstall_python "$previous_python"
-    fi
+    # A version change can move ha-mcp to another Python release; remove
+    # every other managed release so old ones do not linger in /data.
+    local installed
+    for installed in $(ha_mcp_installed_pythons); do
+        [ "$installed" = "$python" ] || ha_mcp_uninstall_python "$installed"
+    done
 
     # uv provides the CPython release from ha_mcp_python (a managed musl
     # build is persisted under /data via XDG_DATA_HOME, so it downloads once).
@@ -139,12 +130,6 @@ configure_ha_mcp_server() {
         --env 'HOMEASSISTANT_TOKEN=${SUPERVISOR_TOKEN}' \
         -- uvx --python "$python" --index-strategy unsafe-best-match "ha-mcp@${version}"; then
         bashio::log.info "ha-mcp ${version} configured for Claude Code"
-
-        local record
-        record=$(ha_mcp_python_record)
-        if ! { mkdir -p "$(dirname "$record")" && echo "$python" > "$record"; }; then
-            bashio::log.warning "Could not record the Python release used by ha-mcp"
-        fi
 
         # Pre-warm the uv environment in the background (managed Python
         # download + dependency resolution) so the first MCP connection

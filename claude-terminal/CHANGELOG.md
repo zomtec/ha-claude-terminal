@@ -17,12 +17,11 @@ allow/deny rules that name them.
 Turning the option off used to skip setup but leave an earlier
 registration in place, so Claude kept starting ha-mcp. It is now removed
 at the next start.
-The next start also removes what ha-mcp downloaded: its entries in the uv
-cache and the managed Python release the add-on installed for it (the
-latter is part of backups). Other uv cache entries stay. A version change
-that moves ha-mcp to another Python release removes the old one as well.
-If you use that same Python release yourself through uv inside the
-terminal, uv downloads it again on next use.
+The next start also removes what ha-mcp downloaded: the add-on's whole
+uv cache and every uv-managed Python release (the latter is part of
+backups). ha-mcp is the only uv user in the add-on. With ha-mcp on, a
+version change that moves it to another Python release removes the old
+release.
 
 ## 2.7.0
 
