@@ -69,7 +69,7 @@ The terminal starts in `/config` (your Home Assistant configuration). Also mount
 
 The bundled [ha-mcp](https://github.com/homeassistant-ai/ha-mcp) server connects Claude to Home Assistant through the Supervisor API — no token setup needed. Claude can query states, control devices, and manage automations, scripts, and dashboards in natural language.
 
-ha-mcp needs Python 3.13 or 3.14 (depending on the release), which Alpine doesn't ship — the add-on provisions a managed Python build via [uv](https://github.com/astral-sh/uv) into `/data` on first use (a one-time ~150–250 MB download that persists across restarts and is included in HA backups). The environment is pre-warmed in the background at startup so the first MCP connection is fast.
+ha-mcp runs on a Python build that the add-on downloads into `/data` on first start.
 
 Disable it with `enable_ha_mcp: false` if you don't want Claude to have this access.
 
