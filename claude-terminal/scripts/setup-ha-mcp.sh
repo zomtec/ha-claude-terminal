@@ -142,8 +142,9 @@ configure_ha_mcp_server() {
 
         local record
         record=$(ha_mcp_python_record)
-        mkdir -p "$(dirname "$record")" && echo "$python" > "$record" \
-            || bashio::log.warning "Could not record the Python release used by ha-mcp"
+        if ! { mkdir -p "$(dirname "$record")" && echo "$python" > "$record"; }; then
+            bashio::log.warning "Could not record the Python release used by ha-mcp"
+        fi
 
         # Pre-warm the uv environment in the background (managed Python
         # download + dependency resolution) so the first MCP connection
