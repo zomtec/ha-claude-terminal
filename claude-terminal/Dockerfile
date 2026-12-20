@@ -29,7 +29,7 @@ RUN apk upgrade --no-cache \
     yq
 
 # uv from PyPI, pinned rather than from apk: uv versions move faster than
-# Alpine's, and ha-mcp runs on uv-provided CPython 3.14 (Alpine 3.21's
+# Alpine's, and ha-mcp runs on a uv-managed musl CPython (Alpine 3.21's
 # apk uv 0.5.x could not install those at all). musllinux wheels exist for
 # both arches.
 RUN pip3 install --no-cache-dir --break-system-packages uv==0.11.28

@@ -28,8 +28,8 @@ Your credentials are stored under `/data` and persist across restarts and add-on
 | `enable_remote_control` | `false` | Launch Claude with `--remote-control`, so the same session also appears as "Home Assistant" in the Claude mobile app and at [claude.ai/code](https://claude.ai/code), where you can drive it from another device. The terminal keeps working as usual. Requires a normal claude.ai login (Pro/Max/Team/Enterprise) — not `claude_code_oauth_token` or an API key. Claude asks a one-time "Enable Remote Control?" question per directory. No effect in shell mode. |
 | `claude_extra_args` | `""` | Extra flags appended to every Claude launch, e.g. `--model claude-sonnet-5`. Parsed like a shell command line, so quoting works: `--append-system-prompt 'be terse'` arrives as one argument. |
 | `ha_smart_context` | `true` | Generate a CLAUDE.md with your HA system info so Claude knows your setup. |
-| `enable_ha_mcp` | `true` | Register the [ha-mcp](https://github.com/homeassistant-ai/ha-mcp) MCP server so Claude can control Home Assistant directly. Turning it off removes the registration again at the next start, together with everything it downloaded (the add-on's uv cache and uv-managed Python). |
-| `ha_mcp_version` | `"9.5.0"` | ha-mcp release to run. 9.4.0 and later need Home Assistant 2026.12 or newer; pin an older release on older Home Assistant. |
+| `enable_ha_mcp` | `true` | Register the [ha-mcp](https://github.com/homeassistant-ai/ha-mcp) MCP server so Claude can control Home Assistant directly. Off removes it and its downloads. |
+| `ha_mcp_version` | `"9.5.0"` | ha-mcp release to run. 9.4.0 and later need Home Assistant 2026.12. |
 | `persistent_apk_packages` | `[]` | APK packages reinstalled on every startup. |
 | `persistent_pip_packages` | `[]` | Python packages reinstalled on every startup. |
 
@@ -69,7 +69,7 @@ The terminal starts in `/config` (your Home Assistant configuration). Also mount
 
 The bundled [ha-mcp](https://github.com/homeassistant-ai/ha-mcp) server connects Claude to Home Assistant through the Supervisor API — no token setup needed. Claude can query states, control devices, and manage automations, scripts, and dashboards in natural language.
 
-ha-mcp needs Python 3.14 (9.3.0 and later; older releases 3.13) — the add-on lets uv provide it, as a managed Python build via [uv](https://github.com/astral-sh/uv) into `/data` on first use (a one-time ~150–250 MB download that persists across restarts and is included in HA backups). The environment is pre-warmed in the background at startup so the first MCP connection is fast.
+ha-mcp needs Python 3.13 or 3.14 (depending on the release), which Alpine doesn't ship — the add-on provisions a managed Python build via [uv](https://github.com/astral-sh/uv) into `/data` on first use (a one-time ~150–250 MB download that persists across restarts and is included in HA backups). The environment is pre-warmed in the background at startup so the first MCP connection is fast.
 
 Disable it with `enable_ha_mcp: false` if you don't want Claude to have this access.
 

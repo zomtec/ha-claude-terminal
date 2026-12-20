@@ -5,9 +5,7 @@
 
 set -e
 
-# Python release for an ha-mcp version: 9.3.0 and later require 3.14, while
-# 4.x to 9.2.x accept 3.13 (early 4.x releases accept nothing newer). So a
-# pinned older release keeps working. Anything unparsable gets 3.14.
+# Python for an ha-mcp version: 3.14 from 9.3.0 on, 3.13 before.
 ha_mcp_python() {
     local version="$1" major minor
     if [[ "$version" =~ ^([0-9]+)\.([0-9]+) ]]; then
@@ -21,10 +19,8 @@ ha_mcp_python() {
     echo "3.14"
 }
 
-# Minor versions (e.g. 3.13) of the uv-managed Python releases in /data.
-# ha-mcp is the only uv user in this add-on, so every one of them is ours.
-# --no-cache here and below: otherwise uv recreates the cache directory
-# that ha_mcp_remove_downloads has just cleared.
+# Installed uv-managed Pythons as minor versions (e.g. 3.13).
+# --no-cache keeps uv from recreating a cleared cache.
 ha_mcp_installed_pythons() {
     command -v uv >/dev/null 2>&1 || return 0
     timeout 30 uv --no-cache python list --only-installed --managed-python 2>/dev/null \
@@ -33,8 +29,6 @@ ha_mcp_installed_pythons() {
         | sort -u
 }
 
-# Remove one managed Python release. Local and bounded, like everything
-# else on the boot path; a failure only costs disk space.
 ha_mcp_uninstall_python() {
     local python="$1"
     if timeout 60 uv --no-cache python uninstall "$python" >/dev/null 2>&1; then
@@ -42,8 +36,7 @@ ha_mcp_uninstall_python() {
     fi
 }
 
-# Remove everything ha-mcp downloaded: the whole uv cache (not in backups,
-# but on disk) and every managed Python release (part of backups).
+# Remove the uv cache and all uv-managed Pythons.
 ha_mcp_remove_downloads() {
     command -v uv >/dev/null 2>&1 || return 0
     local cache_dir
@@ -64,16 +57,13 @@ configure_ha_mcp_server() {
     enable_ha_mcp=$(bashio::config 'enable_ha_mcp' 'true') || enable_ha_mcp="true"
 
     if [ "$enable_ha_mcp" != "true" ]; then
-        # Turning the option off must also undo an earlier registration;
-        # otherwise Claude keeps starting ha-mcp with full Home Assistant
-        # access. Bounded like the calls below: this runs on the boot path.
+        # Undo an earlier registration and its downloads.
         if timeout 30 claude mcp remove home-assistant >/dev/null 2>&1; then
             bashio::log.info "ha-mcp integration is disabled; removed the existing home-assistant MCP server"
         else
             bashio::log.info "ha-mcp integration is disabled in configuration"
         fi
 
-        # Also drop what ha-mcp downloaded (uv cache and managed Python).
         ha_mcp_remove_downloads
         return 0
     fi
@@ -104,15 +94,13 @@ configure_ha_mcp_server() {
     # "Setting up ha-mcp" forever. These are local config edits — 30s is ample.
     timeout 30 claude mcp remove home-assistant >/dev/null 2>&1 || true
 
-    # A version change can move ha-mcp to another Python release; remove
-    # every other managed release so old ones do not linger in /data.
+    # Remove Pythons the configured version does not use.
     local installed
     for installed in $(ha_mcp_installed_pythons); do
         [ "$installed" = "$python" ] || ha_mcp_uninstall_python "$installed"
     done
 
-    # uv provides the CPython release from ha_mcp_python (a managed musl
-    # build is persisted under /data via XDG_DATA_HOME, so it downloads once).
+    # uv provides the managed musl Python (persisted under /data).
     # --index-strategy unsafe-best-match: the HA wheels index doesn't carry
     # every version, so let uv consider all indexes (#77/#79)
     #

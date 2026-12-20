@@ -2,26 +2,16 @@
 
 ## Unreleased
 
-### ⬆️ ha-mcp 9.5.0 by default, on Python 3.14
-The default `ha_mcp_version` moves from 7.11.0 to 9.5.0, and ha-mcp now runs
-on Python 3.14, which ha-mcp 9.3.0 and later require. A pinned older
-release keeps running on Python 3.13. 7.11.0 does not exit on SIGTERM/SIGINT while
-its stdin is still open (homeassistant-ai/ha-mcp#2027, fixed in later
-releases), which left orphaned ha-mcp processes filling RAM and swap.
-ha-mcp 9.4.0 and later need Home Assistant 2026.12; on older Home Assistant
-pin an earlier release in `ha_mcp_version`. Some tools were renamed since
-7.11.0 (e.g. `ha_manage_addon` -> `ha_manage_app`), so check permission
+### ⬆️ ha-mcp 9.5.0 by default
+The default `ha_mcp_version` moves from 7.11.0 to 9.5.0, which runs on
+Python 3.14 (pinned releases before 9.3.0 keep 3.13). 7.11.0 left orphaned
+processes behind (homeassistant-ai/ha-mcp#2027). 9.4.0 and later need
+Home Assistant 2026.12. Some tools were renamed since 7.11.0, so check
 allow/deny rules that name them.
 
-### 🧹 `enable_ha_mcp: false` removes the MCP server again
-Turning the option off used to skip setup but leave an earlier
-registration in place, so Claude kept starting ha-mcp. It is now removed
-at the next start.
-The next start also removes what ha-mcp downloaded: the add-on's whole
-uv cache and every uv-managed Python release (the latter is part of
-backups). ha-mcp is the only uv user in the add-on. With ha-mcp on, a
-version change that moves it to another Python release removes the old
-release.
+### 🧹 `enable_ha_mcp: false` cleans up
+Turning the option off now removes the MCP server and its downloads (uv
+cache and uv-managed Python) at the next start.
 
 ## 2.7.0
 
