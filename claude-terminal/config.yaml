@@ -40,7 +40,7 @@ options:
   working_directory: ""
   claude_code_oauth_token: ""
   dangerously_skip_permissions: false
-  enable_remote_control: false
+  remote_control_mode: "off"
   claude_extra_args: ""
   ha_smart_context: true
   enable_ha_mcp: true
@@ -53,7 +53,6 @@ schema:
   working_directory: str?
   claude_code_oauth_token: password?
   dangerously_skip_permissions: bool?
-  enable_remote_control: bool?
   remote_control_mode: list(off|interactive|server)?
   remote_control_name: str?
   remote_control_spawn: list(same-dir|worktree|session)?

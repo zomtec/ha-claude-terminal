@@ -392,24 +392,14 @@ start_login_url_watcher() {
 # Remote Control mode: off, interactive (`claude --remote-control`, the
 # terminal session is also drivable from the Claude app) or server
 # (`claude remote-control`, a server that starts sessions on demand for
-# claude.ai/code, the Claude app and project threads). remote_control_mode
-# wins when set; otherwise enable_remote_control keeps its old meaning
-# (true = interactive), so existing configurations behave as before.
+# claude.ai/code, the Claude app and project threads).
 get_remote_control_mode() {
     local mode
-    mode=$(bashio::config 'remote_control_mode' '') || mode=""
+    mode=$(bashio::config 'remote_control_mode' 'off') || mode=""
     case "$mode" in
-        off|interactive|server)
-            echo "$mode"
-            return 0
-            ;;
+        interactive|server) echo "$mode" ;;
+        *) echo "off" ;;
     esac
-
-    if [ "$(bashio::config 'enable_remote_control' 'false')" = "true" ]; then
-        echo "interactive"
-    else
-        echo "off"
-    fi
 }
 
 # Build extra flags for every claude launch.
@@ -547,9 +537,6 @@ warn_remote_control() {
 
     if [ "$mode" = "server" ]; then
         bashio::log.info "Remote Control server mode: sessions are started on demand from the Claude app, claude.ai/code and project threads. The terminal shows the server status instead of a chat; it is restarted automatically whenever it exits."
-        if [ "$(bashio::config 'enable_remote_control' 'false')" = "true" ]; then
-            bashio::log.warning "enable_remote_control is ignored because remote_control_mode is 'server'"
-        fi
         if [ "$(bashio::config 'dangerously_skip_permissions' 'false')" = "true" ]; then
             bashio::log.warning "dangerously_skip_permissions has no effect in server mode (claude remote-control does not accept it); use --permission-mode in claude_extra_args instead"
         fi
