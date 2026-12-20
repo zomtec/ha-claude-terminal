@@ -7,7 +7,7 @@
 # Nothing else would start it again, so the host would stay unreachable
 # until someone opens the panel or restarts the add-on. This loop restarts
 # it with a back-off, so a lasting failure (no login, Remote Control turned
-# off) does not spin, and resets the back-off after a run that lasted.
+# off) does not spin, and resets the back-off after a run that lasted a while.
 #
 # Runs as the tmux session command (see get_session_command in run.sh), so
 # it is plain bash without bashio. Usage:
@@ -19,8 +19,12 @@ shift 2 2>/dev/null || shift $#
 
 readonly MIN_DELAY=10
 readonly MAX_DELAY=300
-# A run at least this long counts as healthy and resets the back-off.
-readonly HEALTHY_RUN=300
+# A run at least this long did not fail at startup, so the next restart
+# comes quickly again. This separates "exits right away" (no login, Remote
+# Control off: back off) from "ran a while, then ended" (including the
+# ~10-minute give-up after a network outage: restart soon). Any value well
+# above a failed start works; it does not need to match the 10 minutes.
+readonly LONG_RUN=300
 
 # Messages go to the tmux pane and, when it is reachable, to the add-on log
 # (stdout of PID 1), so exits show up in the Supervisor log as well.
@@ -45,7 +49,7 @@ while true; do
     status=$?
     ran=$(( $(date +%s) - started ))
 
-    if [ "$ran" -ge "$HEALTHY_RUN" ]; then
+    if [ "$ran" -ge "$LONG_RUN" ]; then
         delay=$MIN_DELAY
     fi
 
