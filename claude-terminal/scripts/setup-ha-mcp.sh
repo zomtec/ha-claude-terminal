@@ -86,6 +86,11 @@ configure_ha_mcp_server() {
     version=$(bashio::config 'ha_mcp_version' '9.5.0') || version="9.5.0"
     local python
     python=$(ha_mcp_python "$version")
+    # ha-mcp starts a settings web UI that outlives the MCP process.
+    local settings_ui_off=1
+    if [ "$(bashio::config 'ha_mcp_settings_ui' 'false')" = "true" ]; then
+        settings_ui_off=0
+    fi
 
     # Remove existing ha-mcp configuration if present (to ensure clean state).
     # Both claude calls below run on the boot path, so they must never block
@@ -116,6 +121,7 @@ configure_ha_mcp_server() {
     if timeout 30 claude mcp add home-assistant \
         --env "HOMEASSISTANT_URL=http://supervisor/core" \
         --env 'HOMEASSISTANT_TOKEN=${SUPERVISOR_TOKEN}' \
+        --env "HA_MCP_DISABLE_SETTINGS_UI=${settings_ui_off}" \
         -- uvx --python "$python" --index-strategy unsafe-best-match "ha-mcp@${version}"; then
         bashio::log.info "ha-mcp ${version} configured for Claude Code"
 
@@ -127,7 +133,7 @@ configure_ha_mcp_server() {
         bashio::log.info "Pre-warming ha-mcp environment in background"
     else
         bashio::log.warning "Failed to configure ha-mcp - continuing without MCP integration"
-        bashio::log.warning "You can manually run: claude mcp add home-assistant --env HOMEASSISTANT_URL=http://supervisor/core --env 'HOMEASSISTANT_TOKEN=\${SUPERVISOR_TOKEN}' -- uvx --python ${python} --index-strategy unsafe-best-match ha-mcp@${version}"
+        bashio::log.warning "You can manually run: claude mcp add home-assistant --env HOMEASSISTANT_URL=http://supervisor/core --env 'HOMEASSISTANT_TOKEN=\${SUPERVISOR_TOKEN}' --env HA_MCP_DISABLE_SETTINGS_UI=${settings_ui_off} -- uvx --python ${python} --index-strategy unsafe-best-match ha-mcp@${version}"
     fi
 }
 

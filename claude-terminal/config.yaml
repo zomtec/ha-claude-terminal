@@ -45,6 +45,7 @@ options:
   ha_smart_context: true
   enable_ha_mcp: true
   ha_mcp_version: "9.5.0"
+  ha_mcp_settings_ui: false
   persistent_apk_packages: []
   persistent_pip_packages: []
 schema:
@@ -58,6 +59,7 @@ schema:
   ha_smart_context: bool?
   enable_ha_mcp: bool?
   ha_mcp_version: str?
+  ha_mcp_settings_ui: bool?
   persistent_apk_packages:
     - str
   persistent_pip_packages:

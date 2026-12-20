@@ -13,6 +13,9 @@ allow/deny rules that name them.
 Turning the option off now removes the MCP server and its downloads (uv
 cache and uv-managed Python) at the next start.
 
+### ⚙️ `ha_mcp_settings_ui` (default off)
+ha-mcp's settings web UI no longer starts unless this option is on.
+
 ## 2.7.0
 
 ### 🔒 Only Home Assistant can reach the terminal
