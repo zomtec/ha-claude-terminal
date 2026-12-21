@@ -3,22 +3,16 @@
 ## Unreleased
 
 ### ⬆️ ha-mcp 9.5.0 by default
-The default `ha_mcp_version` moves from 7.11.0 to 9.5.0, which runs on
-Python 3.14 (pinned releases before 9.3.0 keep 3.13). 7.11.0 left orphaned
-processes behind (homeassistant-ai/ha-mcp#2027). 9.4.0 and later need
-Home Assistant 2026.12. Some tools were renamed since 7.11.0, so check
-allow/deny rules that name them.
+Moves from 7.11.0, which left orphaned processes behind
+(homeassistant-ai/ha-mcp#2027), and now runs on the image's own Python
+instead of a downloaded one. 9.4.0 and later need Home Assistant 2026.12.
+Some tools were renamed since 7.11.0, so check allow/deny rules that name
+them.
 
-### 🧹 `enable_ha_mcp: false` cleans up
-Turning the option off now removes the MCP server and its downloads (uv
-cache and uv-managed Python) at the next start.
-
-### ⚙️ `ha_mcp_settings_ui` (default off)
-ha-mcp's settings web UI no longer starts unless this option is on.
-
-### 📁 ha-mcp data in `/data/ha-mcp`
-ha-mcp's own files (settings, backups, logs) move from `/data` into
-`/data/ha-mcp` at the next start. They stay when ha-mcp is turned off.
+### 🧹 ha-mcp options
+- `enable_ha_mcp: false` now removes the MCP server and its downloads.
+- New `ha_mcp_settings_ui` (default off) starts ha-mcp's settings web UI.
+- ha-mcp's settings and backups move from `/data` to `/data/ha-mcp`.
 
 ## 2.7.0
 
