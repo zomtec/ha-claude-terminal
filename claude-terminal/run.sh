@@ -294,10 +294,13 @@ update_claude() {
     ) &
 }
 
-# Claude writes every message and tool result to a session transcript. No
-# transcripts at all means we can't tell, so that counts as busy.
-claude_is_idle() {
-    local projects="$HOME/.claude/projects"
+# Idle: no session of the server ($1) runs a command (a bash child), and no
+# transcript has changed for an hour. No transcripts at all counts as busy.
+server_is_idle() {
+    local session projects="$HOME/.claude/projects"
+    for session in $(pgrep -P "$1"); do
+        pgrep -x -P "$session" bash >/dev/null && return 1
+    done
     [ -n "$(find "$projects" -name '*.jsonl' 2>/dev/null | head -n 1)" ] \
         && [ -z "$(find "$projects" -name '*.jsonl' -mmin -60 2>/dev/null | head -n 1)" ]
 }
@@ -308,13 +311,13 @@ claude_is_idle() {
 restart_idle_server() {
     local pid native="$HOME/.local/bin/claude"
     pid=$(pgrep -o -f '^claude remote-control') || return 0
-    [ -x "$native" ] && claude_is_idle || return 0
+    [ -x "$native" ] && server_is_idle "$pid" || return 0
 
     refresh_native_claude
     [ -x "$native" ] || return 0
     [ "/proc/$pid/exe" -ef "$native" ] && return 0
     # Someone may have started working during the update
-    claude_is_idle || return 0
+    server_is_idle "$pid" || return 0
 
     bashio::log.info "Restarting the idle Claude server to use the updated Claude Code"
     # Keep the pane when the server exits, then run its command again
