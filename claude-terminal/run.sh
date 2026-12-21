@@ -113,6 +113,14 @@ migrate_legacy_auth_files() {
     fi
 }
 
+version_in_use() {
+    local exe
+    for exe in /proc/[0-9]*/exe; do
+        [ "$exe" -ef "$1" ] && return 0
+    done
+    return 1
+}
+
 # The native CLI self-updates through its own path even when
 # claude_auto_update is false (autoUpdatesProtectedForNative exempts native
 # installs from the autoUpdates toggle), leaving a ~250 MB binary behind in
@@ -135,6 +143,8 @@ prune_claude_versions() {
         [ -e "$entry" ] || continue
         [ "$entry" = "$active" ] && continue
         [ "$entry" = "$newest" ] && continue
+        # The Remote Control server starts its sessions from this file
+        version_in_use "$entry" && continue
         rm -rf "$entry"
         pruned=$((pruned + 1))
     done
@@ -484,7 +494,9 @@ get_session_command() {
             same-dir|worktree|session) ;;
             *) spawn="same-dir" ;;
         esac
-        echo "/opt/scripts/remote-control-server.sh $(printf '%q' "$name") ${spawn}${flags:+ $flags}"
+        local update=true
+        [ "$(bashio::config 'claude_auto_update' 'true')" = "true" ] || update=false
+        echo "CLAUDE_AUTO_UPDATE=${update} /opt/scripts/remote-control-server.sh $(printf '%q' "$name") ${spawn}${flags:+ $flags}"
     else
         echo "claude${flags:+ $flags}"
     fi
@@ -515,7 +527,8 @@ start_session_now() {
 # terminal. Nothing here is fatal — Claude reports the actual failure.
 warn_remote_control() {
     local flags="$1" mode="$2"
-    [ "$mode" != "off" ] || return 0
+    # --remote-control can also come from claude_extra_args
+    [ "$mode" != "off" ] || [[ "$flags" == *"--remote-control"* ]] || return 0
 
     if [ "$(bashio::config 'auto_launch_claude' 'true')" != "true" ]; then
         bashio::log.warning "Remote Control (${mode}) has no effect in shell mode (auto_launch_claude=false); run 'claude --remote-control' or 'claude remote-control' yourself"

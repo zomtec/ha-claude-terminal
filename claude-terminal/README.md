@@ -44,6 +44,9 @@ Works out of the box. All options:
 | `auto_launch_claude` | `true` | Start Claude on terminal open; `false` gives you a shell |
 | `claude_auto_update` | `true` | Keep Claude Code updated automatically |
 | `dangerously_skip_permissions` | `false` | Skip Claude's confirmation prompts (see security note in [DOCS](DOCS.md)) |
+| `remote_control_mode` | `off` | Remote Control: `off`, `interactive` or `server` |
+| `remote_control_name` | `"Home Assistant"` | Server name (`server` mode only) |
+| `remote_control_spawn` | `same-dir` | How the server creates sessions (`server` mode only) |
 | `claude_extra_args` | `""` | Extra flags for every Claude launch |
 | `ha_smart_context` | `true` | Generate HA context file for Claude |
 | `enable_ha_mcp` | `true` | Home Assistant MCP server integration |

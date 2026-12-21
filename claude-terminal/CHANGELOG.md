@@ -3,7 +3,7 @@
 ## Unreleased
 
 ### ✨ Remote Control server mode
-New option `remote_control_mode` (`off`, `interactive`, `server`) with `remote_control_name` and `remote_control_spawn`; `server` restarts `claude remote-control` whenever it exits.
+New option `remote_control_mode` (`off`, `interactive`, `server`) with `remote_control_name` and `remote_control_spawn`; `server` restarts `claude remote-control` whenever it exits, and moves it to a new Claude Code version while no session is running.
 **Breaking:** `enable_remote_control` is removed; set `remote_control_mode: interactive` instead. A restart loop in `claude_extra_args` is no longer needed.
 
 ## 2.7.0
