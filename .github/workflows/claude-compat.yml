@@ -38,7 +38,7 @@ jobs:
             runner: ubuntu-24.04-arm
             package: linux-arm64-musl
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # A failed download only fails the run; it says nothing about the image
       - name: Get the published image and the latest Claude Code
