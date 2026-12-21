@@ -113,14 +113,22 @@ migrate_legacy_auth_files() {
     fi
 }
 
+version_in_use() {
+    local exe
+    for exe in /proc/[0-9]*/exe; do
+        [ "$exe" -ef "$1" ] && return 0
+    done
+    return 1
+}
+
 # The native CLI self-updates through its own path even when
 # claude_auto_update is false (autoUpdatesProtectedForNative exempts native
 # installs from the autoUpdates toggle), leaving a ~250 MB binary behind in
 # versions/ on every update — dead weight carried into every HA backup from
 # then on (#114; same failure mode as the npm cache in #103). Keep the
 # version the active symlink resolves to plus the newest entry (rollback),
-# prune the rest. A pruned binary that is mid-execution keeps running — the
-# inode stays alive until the process exits — so no session check is needed.
+# prune the rest, except versions still running: a Remote Control server
+# starts its sessions from its own binary.
 # Runs unconditionally: the growth is not governed by claude_auto_update.
 prune_claude_versions() {
     local versions_dir="$XDG_DATA_HOME/claude/versions"
@@ -135,6 +143,7 @@ prune_claude_versions() {
         [ -e "$entry" ] || continue
         [ "$entry" = "$active" ] && continue
         [ "$entry" = "$newest" ] && continue
+        version_in_use "$entry" && continue
         rm -rf "$entry"
         pruned=$((pruned + 1))
     done
@@ -226,6 +235,16 @@ ensure_native_claude_usable() {
     return 1
 }
 
+# An update can pull a build this image's libc can't run; don't let it linger
+# on PATH for the next launch or reconnect.
+refresh_native_claude() {
+    timeout 900 "$HOME/.local/bin/claude" update >/dev/null 2>&1 </dev/null || true
+    if [ -x "$HOME/.local/bin/claude" ] && ! native_claude_runs; then
+        bashio::log.warning "Updated Claude Code no longer runs in this image; removing it and falling back to the bundled copy"
+        rm -f "$HOME/.local/bin/claude"
+    fi
+}
+
 update_claude() {
     # Always neutralise a broken persistent install first, even when
     # auto-update is off, so it can't keep shadowing the bundled copy.
@@ -246,13 +265,7 @@ update_claude() {
     if [ "$native_usable" -eq 0 ]; then
         bashio::log.info "Persistent Claude Code found; checking for updates in background"
         (
-            "$HOME/.local/bin/claude" update >/dev/null 2>&1 || true
-            # An update can pull a build this image's libc can't run; don't
-            # let it linger on PATH for the next launch or reconnect.
-            if [ -x "$HOME/.local/bin/claude" ] && ! native_claude_runs; then
-                bashio::log.warning "Updated Claude Code no longer runs in this image; removing it and falling back to the bundled copy"
-                rm -f "$HOME/.local/bin/claude"
-            fi
+            refresh_native_claude
             # The update may have superseded a version; don't let the old
             # binary sit in backups until the next restart (#114).
             prune_claude_versions
@@ -278,6 +291,47 @@ update_claude() {
             bashio::log.warning "Native Claude Code install unavailable or unrunnable; using bundled copy"
         fi
         rm -f "$installer"
+    ) &
+}
+
+# Claude writes every message and tool result to a session transcript. No
+# transcripts at all means we can't tell, so that counts as busy.
+claude_is_idle() {
+    local projects="$HOME/.claude/projects"
+    [ -n "$(find "$projects" -name '*.jsonl' 2>/dev/null | head -n 1)" ] \
+        && [ -z "$(find "$projects" -name '*.jsonl' -mmin -60 2>/dev/null | head -n 1)" ]
+}
+
+# `claude remote-control` runs for weeks and never switches to an installed
+# update by itself. Restart it while its sessions are idle; it resumes them.
+# An interactive session is left alone: a restart would close the chat.
+restart_idle_server() {
+    local pid native="$HOME/.local/bin/claude"
+    pid=$(pgrep -o -f '^claude remote-control') || return 0
+    [ -x "$native" ] && claude_is_idle || return 0
+
+    refresh_native_claude
+    [ -x "$native" ] || return 0
+    [ "/proc/$pid/exe" -ef "$native" ] && return 0
+    # Someone may have started working during the update
+    claude_is_idle || return 0
+
+    bashio::log.info "Restarting the idle Claude server to use the updated Claude Code"
+    # Keep the pane when the server exits, then run its command again
+    tmux set-option -w -t claude remain-on-exit on || return 0
+    kill "$pid" 2>/dev/null || true
+    timeout 30 sh -c "while kill -0 $pid 2>/dev/null; do sleep 1; done" || true
+    tmux respawn-pane -k -t claude || true
+    tmux set-option -w -u -t claude remain-on-exit || true
+}
+
+start_server_updater() {
+    [ "$(bashio::config 'claude_auto_update' 'true')" = "true" ] || return 0
+    [ "$(bashio::config 'auto_launch_claude' 'true')" = "true" ] || return 0
+    (
+        while sleep "${SERVER_UPDATE_INTERVAL:-3600}"; do
+            restart_idle_server || true
+        done
     ) &
 }
 
@@ -630,6 +684,7 @@ main() {
     setup_commands
     update_claude
     start_version_pruner
+    start_server_updater
     install_persistent_packages
     generate_ha_context
     start_login_url_watcher
