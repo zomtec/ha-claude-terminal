@@ -9,6 +9,9 @@ instead of a downloaded one. 9.4.0 and later need Home Assistant 2026.12.
 Some tools were renamed since 7.11.0, so check allow/deny rules that name
 them.
 
+ha-mcp deprecated being launched by each Claude session (stdio), so the
+add-on now runs one local ha-mcp server that all sessions share.
+
 ### 🧹 ha-mcp options
 - `enable_ha_mcp: false` now removes the MCP server and its downloads.
 - New `ha_mcp_settings_ui` (default off) starts ha-mcp's settings web UI. Set a host
