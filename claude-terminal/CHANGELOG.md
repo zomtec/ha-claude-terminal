@@ -11,7 +11,8 @@ them.
 
 ### 🧹 ha-mcp options
 - `enable_ha_mcp: false` now removes the MCP server and its downloads.
-- New `ha_mcp_settings_ui` (default off) starts ha-mcp's settings web UI.
+- New `ha_mcp_settings_ui` (default off) starts ha-mcp's settings web UI. Set a host
+  port for `9583/tcp` to open it; the link is in the add-on log.
 - ha-mcp's settings and backups move from `/data` to `/data/ha-mcp`.
 
 ## 2.7.0
