@@ -56,7 +56,7 @@ init_environment() {
     # uv's cache (ha-mcp and its dependencies, fetched by uvx) only grows:
     # every ha-mcp version leaves its unpacked archives behind (435 MB
     # observed). It is excluded from backups but still fills the disk.
-    # Prune now, before setup_ha_mcp pre-warms ha-mcp: a running ha-mcp
+    # Prune now, before setup_ha_mcp starts ha-mcp: a running ha-mcp
     # executes out of the cache and holds its lock.
     prune_uv_cache
 
@@ -625,18 +625,13 @@ publish_ha_mcp_page() {
     log_ha_mcp_page_url "${host:-homeassistant.local}:${port}" &
 }
 
-# ha-mcp starts with the first Claude session, so wait for its page
 log_ha_mcp_page_url() {
-    local url
-    while true; do
-        url=$(cat /data/ha-mcp/ui.url 2>/dev/null) || url=""
-        if [[ "$url" == http://127.0.0.1:9584/* ]] \
-            && curl -fs --max-time 5 -o /dev/null "$url"; then
-            bashio::log.info "ha-mcp settings page: http://$1/${url#http://127.0.0.1:9584/}"
-            return 0
-        fi
-        sleep 10
+    local page
+    page="$(cat /data/ha-mcp/secret_path)/settings" || return 0
+    until curl -fs --max-time 5 -o /dev/null "http://127.0.0.1:9584$page"; do
+        sleep 5
     done
+    bashio::log.info "ha-mcp settings page: http://$1$page"
 }
 
 # Put nginx in front of ttyd so only the Supervisor's ingress proxy (and
@@ -698,6 +693,9 @@ start_web_terminal() {
     local session_command workdir
     session_command=$(get_session_command "$flags" "$rc_mode")
     workdir=$(get_working_directory)
+    if [ "${HA_MCP_STARTED:-}" = "true" ]; then
+        session_command="/opt/scripts/wait-ha-mcp.sh; $session_command"
+    fi
 
     bashio::log.info "Starting web terminal on loopback port ${port}, served on 7681 via nginx (auto_launch_claude=$(bashio::config 'auto_launch_claude' 'true'))"
 
