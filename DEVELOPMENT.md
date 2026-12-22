@@ -2,7 +2,7 @@
 
 ## Checks
 
-Every pull request runs these on GitHub. Locally:
+GitHub runs these on every pull request that changes the add-on. Locally:
 
 ```bash
 shellcheck -S warning -s bash -e SC1008 -e SC1091 claude-terminal/run.sh claude-terminal/scripts/*.sh
