@@ -528,7 +528,8 @@ warn_remote_control() {
         if [ "$(bashio::config 'dangerously_skip_permissions' 'false')" = "true" ]; then
             bashio::log.warning "dangerously_skip_permissions has no effect in server mode (claude remote-control does not accept it); use --permission-mode in claude_extra_args instead"
         fi
-        if [[ "$flags" == *"remote-control"* ]]; then
+        # Padded with spaces, so a file path doesn't match
+        if [[ " $flags " == *" remote-control "* || " $flags " == *" --remote-control "* ]]; then
             bashio::log.warning "claude_extra_args contains 'remote-control'; with remote_control_mode 'server' it should hold only server flags such as --debug-file"
         fi
     else
