@@ -267,7 +267,7 @@ registers as an update. Uninstall it from the store when you are done.
   comes back.
 - Toggle every option the change touches, both ways, reading the add-on log
   each time.
-- Take a backup and check its size did not grow (see #103, #114).
+- Take a backup and check its size did not grow (see heytcass/home-assistant-addons#103 and #114).
 
 ## Releasing
 
@@ -294,6 +294,9 @@ next refreshes the repository (within the hour, or immediately via *Check
 for updates*).
 
 Pushing a `vx.y.z` tag by hand still works; it must match `config.yaml`.
+
+After the very first release, check on GitHub that both container packages are
+**public**; otherwise Home Assistant cannot pull the images.
 
 To rebuild the images for the current version without a new release (e.g. a
 base-image security fix), run `release.yml` manually from the Actions tab.

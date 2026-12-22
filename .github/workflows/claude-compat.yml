@@ -8,9 +8,6 @@ on:
   schedule:
     - cron: "41 5 * * *"
   workflow_dispatch:
-  push:
-    paths:
-      - ".github/workflows/claude-compat.yml"
 
 permissions:
   contents: read

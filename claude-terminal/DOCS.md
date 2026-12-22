@@ -8,7 +8,7 @@ This add-on runs Anthropic's [Claude Code](https://docs.anthropic.com/en/docs/cl
 
 ## Installation
 
-1. Add this repository to your Home Assistant add-on store
+1. Add `https://github.com/zomtec/ha-claude-terminal` to your Home Assistant add-on store
 2. Install the Claude Terminal add-on
 3. Start the add-on
 4. Click "OPEN WEB UI" to access the terminal
@@ -99,4 +99,4 @@ Disable it with `enable_ha_mcp: false` if you don't want Claude to have this acc
 
 ## Credits
 
-This add-on was created with the assistance of Claude Code itself! The development process, debugging, and documentation were all completed using Claude's AI capabilities - a perfect demonstration of what this add-on can help you accomplish.
+Based on [Claude Terminal](https://github.com/heytcass/home-assistant-addons) by Tom Cassady and its contributors. Not affiliated with Anthropic.

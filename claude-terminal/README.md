@@ -2,7 +2,7 @@
 
 Claude Code in a web terminal, as a Home Assistant add-on.
 
-![Claude Terminal Screenshot](https://github.com/heytcass/home-assistant-addons/raw/main/claude-terminal/screenshot.png)
+![Claude Terminal Screenshot](https://github.com/zomtec/ha-claude-terminal/raw/main/claude-terminal/screenshot.png)
 
 *Claude Terminal running in Home Assistant*
 
@@ -20,6 +20,7 @@ This add-on runs Anthropic's [Claude Code](https://docs.anthropic.com/en/docs/cl
 - **Just Claude Code**: opens straight into Claude — no menus in the way
 - **Stays current**: the official native Claude Code build is installed into persistent storage and auto-updated in the background
 - **Session persistence**: tmux keeps your conversation alive across browser reloads and HA navigation; scrollback works, and drag-to-select copies to your clipboard
+- **Remote Control**: an optional server mode keeps `claude remote-control` running, so you can start sessions from the Claude app
 - **Persistent auth**: log in once via OAuth; credentials survive restarts and updates
 - **Home Assistant MCP**: bundled [ha-mcp](https://github.com/homeassistant-ai/ha-mcp) server for natural-language control of your instance
 - **HA Smart Context**: Claude automatically knows your HA version, entities, and add-ons
@@ -29,7 +30,7 @@ This add-on runs Anthropic's [Claude Code](https://docs.anthropic.com/en/docs/cl
 
 ## Installation
 
-1. Add this repository to your Home Assistant add-on store
+1. Add `https://github.com/zomtec/ha-claude-terminal` to your Home Assistant add-on store
 2. Install the Claude Terminal add-on
 3. Start the add-on
 4. Click "OPEN WEB UI" or the sidebar icon
@@ -65,7 +66,7 @@ See [DOCS.md](DOCS.md) for full documentation, terminal tips (scrolling, copy/pa
 
 ## Credits
 
-This add-on was created with the assistance of Claude Code itself! The development process, debugging, and documentation were all completed using Claude's AI capabilities - a perfect demonstration of what this add-on can help you accomplish.
+Based on [Claude Terminal](https://github.com/heytcass/home-assistant-addons) by Tom Cassady and its contributors. Not affiliated with Anthropic.
 
 ## License
 

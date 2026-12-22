@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 3.0.0
+
+First release of this fork of [heytcass/home-assistant-addons](https://github.com/heytcass/home-assistant-addons), based on its 2.7.0. Home Assistant treats it as a new add-on: log in again and set your options.
 
 ### ✨ Remote Control server mode
 New option `remote_control_mode` (`off`, `interactive`, `server`) with `remote_control_name` and `remote_control_spawn`; `server` restarts `claude remote-control` whenever it exits.
@@ -27,6 +29,8 @@ A `claude remote-control` server now restarts on a new Claude Code version once 
 Fresh installs get the self-updating copy again; its installer failed on Alpine's `mktemp`.
 
 ## 2.7.0
+
+_From here on: releases of the original add-on. Issue numbers refer to its repository._
 
 ### 🔒 Only Home Assistant can reach the terminal
 The web terminal (ttyd) listened on every interface with no authentication.

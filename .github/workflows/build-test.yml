@@ -1,8 +1,6 @@
 name: Build & Smoke Test
 
 on:
-  push:
-    branches: [test-combined]
   pull_request:
     branches: [main]
     paths:
@@ -15,7 +13,7 @@ jobs:
     name: Unit tests (browser page script)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -25,7 +23,7 @@ jobs:
     name: Lint Dockerfile
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: hadolint/hadolint-action@v3.1.0
         with:
           dockerfile: claude-terminal/Dockerfile
@@ -45,7 +43,7 @@ jobs:
           - arch: aarch64
             build_from: ghcr.io/home-assistant/aarch64-base:3.24
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up QEMU
         if: matrix.arch != 'amd64'
