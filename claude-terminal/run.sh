@@ -90,7 +90,7 @@ migrate_legacy_auth_files() {
             bashio::log.info "Migrating auth files from: $legacy_path"
 
             # Copy files to new location
-            if cp -r "$legacy_path"/* "$target_dir/" 2>/dev/null; then
+            if cp -R "$legacy_path"/* "$target_dir/" 2>/dev/null; then
                 # Set proper permissions
                 find "$target_dir" -type f -exec chmod 600 {} \;
 
