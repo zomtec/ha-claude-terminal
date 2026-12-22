@@ -109,7 +109,7 @@ Note: `bashio::config` in the current base image fetches options from the Superv
 - **Error Handling**: Use `bashio::log.error` for error reporting; never let a non-essential step kill startup
 - **Permissions**: Credential files must have 600 permissions
 - **CI**: shellcheck (warning severity), hadolint (error threshold), and a boot smoke test (run.sh must bring ttyd up within 60s with no Supervisor present and log no ERROR beyond bashio's own Supervisor-API ones) run on PRs; keep all clean
-- **Releasing**: test on a real HA box first (`scripts/dev-deploy.sh`), then merge one commit that bumps `version` in config.yaml plus a CHANGELOG entry; release.yml builds, tags `v<version>` and publishes. See DEVELOPMENT.md → Releasing
+- **Releasing**: test on a real HA box first (test branch, see DEVELOPMENT.md), then merge one commit that bumps `version` in config.yaml plus a CHANGELOG entry; release.yml builds, tags `v<version>` and publishes. See DEVELOPMENT.md → Releasing
 
 ### Key Environment Variables (set by run.sh / Dockerfile)
 - `HOME=/data/home`
