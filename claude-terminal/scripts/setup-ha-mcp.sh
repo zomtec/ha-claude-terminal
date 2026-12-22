@@ -51,8 +51,7 @@ ha_mcp_run_server() {
         # --python 3.14: the image's own Python, so nothing is downloaded.
         # --index-strategy unsafe-best-match: the HA wheels index doesn't carry
         # every version, so let uv consider all indexes (#77/#79)
-        # -u SUPERVISOR_TOKEN: with it, ha-mcp takes this add-on for its own
-        # and ignores what is saved on the settings page.
+        # ha-mcp needs the inherited SUPERVISOR_TOKEN for logs and app details.
         # awk: keep request lines, which carry the secret path, out of the log.
         HOMEASSISTANT_URL="http://supervisor/core" \
         HOMEASSISTANT_TOKEN="$SUPERVISOR_TOKEN" \
@@ -64,7 +63,6 @@ ha_mcp_run_server() {
         HA_MCP_DISABLE_SETTINGS_UI="$settings_ui_off" \
         HA_MCP_CONFIG_DIR="$HA_MCP_DATA_DIR" \
         HAMCP_BACKUP_DIR="$HA_MCP_DATA_DIR/backups" \
-            env -u SUPERVISOR_TOKEN \
             uvx --python 3.14 --index-strategy unsafe-best-match \
             --from "ha-mcp@${version}" ha-mcp-web </dev/null 2>&1 \
             | awk -v secret="$secret_path" '!index($0, secret) { print; fflush() }' || true
