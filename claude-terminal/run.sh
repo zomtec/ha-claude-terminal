@@ -527,8 +527,10 @@ publish_ha_mcp_page() {
     mkdir -p "$(dirname "$conf")"
     cp /opt/scripts/nginx-ha-mcp.conf "$conf"
 
-    host=$(bashio::info.hostname 2>/dev/null) || host=""
-    log_ha_mcp_page_url "${host:-homeassistant}.local:${port}" &
+    # The IP, since not every network resolves .local names
+    host=$(bashio::network.ipv4_address 2>/dev/null) || host=""
+    host=${host%%[/[:space:]]*}
+    log_ha_mcp_page_url "${host:-homeassistant.local}:${port}" &
 }
 
 # ha-mcp starts with the first Claude session, so wait for its page
