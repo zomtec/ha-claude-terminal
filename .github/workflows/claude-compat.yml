@@ -1,0 +1,95 @@
+name: Claude Code compatibility
+
+# Installs update Claude Code on their own, so a build that needs a newer musl
+# than our image has would otherwise go unnoticed. Starts the latest Claude
+# Code in the published image and opens an issue if it fails.
+
+on:
+  schedule:
+    - cron: "41 5 * * *"
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/claude-compat.yml"
+
+permissions:
+  contents: read
+  issues: write
+
+# Unlike the default, this enables pipefail
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    name: Latest Claude Code (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      # One after the other, so both can't open an issue at the same time
+      max-parallel: 1
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+            package: linux-x64-musl
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+            package: linux-arm64-musl
+    steps:
+      - uses: actions/checkout@v7
+
+      # A failed download only fails the run; it says nothing about the image
+      - name: Get the published image and the latest Claude Code
+        env:
+          ARCH: ${{ matrix.arch }}
+          PACKAGE: ${{ matrix.package }}
+        run: |
+          image=$(yq -r '.image' claude-terminal/config.yaml)
+          image="${image/\{arch\}/$ARCH}:$(yq -r '.version' claude-terminal/config.yaml)"
+          docker pull --quiet "$image"
+
+          registry=https://registry.npmjs.org/@anthropic-ai
+          version=$(curl -fsSL --retry 3 "$registry/claude-code/latest" | jq -er .version)
+          curl -fsSL --retry 3 -o claude.tgz \
+            "$registry/claude-code-$PACKAGE/-/claude-code-$PACKAGE-$version.tgz"
+          tar -xzf claude.tgz package/claude
+
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Start Claude Code in the image
+        id: start
+        run: |
+          timeout 120 docker run --rm --entrypoint /claude \
+            -v "$PWD/package/claude:/claude:ro" "$IMAGE" --version 2>&1 | tee output.txt
+
+      - name: Open an issue
+        if: failure() && steps.start.conclusion == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCH: ${{ matrix.arch }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Latest Claude Code does not start in the add-on image"
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 500 --json title \
+            | jq --arg title "$title" 'map(select(.title == $title)) | length')
+          if [ "$open" -gt 0 ]; then
+            echo "Already reported"
+            exit 0
+          fi
+
+          {
+            echo "Claude Code $VERSION does not start in \`$IMAGE\` ($ARCH)."
+            echo "Affected installs fall back to the bundled copy. A newer base image usually fixes it."
+            echo
+            echo '```'
+            docker run --rm --entrypoint /bin/sh "$IMAGE" -c \
+              'echo "Alpine $(cat /etc/alpine-release)"; apk list --installed musl 2>/dev/null' || true
+            head -c 3000 output.txt
+            echo '```'
+            echo
+            echo "$RUN_URL"
+          } > issue.md
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file issue.md
