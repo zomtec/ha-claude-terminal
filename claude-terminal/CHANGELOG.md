@@ -18,6 +18,9 @@ them.
 - New `ha_mcp_settings_ui` (default off) starts ha-mcp's settings web UI.
 - ha-mcp's settings and backups move from `/data` to `/data/ha-mcp`.
 
+### 🔄 Claude Code updates reach a running server
+A `claude remote-control` server now restarts on a new Claude Code version once all sessions have been idle for an hour. Versions still running are no longer deleted.
+
 ## 2.7.0
 
 ### 🔒 Only Home Assistant can reach the terminal
