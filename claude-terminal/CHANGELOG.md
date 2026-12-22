@@ -23,7 +23,7 @@ add-on now runs one local ha-mcp server that all sessions share.
 - ha-mcp's settings and backups move from `/data` to `/data/ha-mcp`.
 
 ### 🔄 Claude Code updates reach a running server
-A `claude remote-control` server now restarts on a new Claude Code version once all sessions have been idle for an hour. Versions still running are no longer deleted.
+A `claude remote-control` server now restarts on a new Claude Code version once all sessions have been idle for 30 minutes. Versions still running are no longer deleted.
 Fresh installs get the self-updating copy again; its installer failed on Alpine's `mktemp`.
 
 ## 2.7.0
