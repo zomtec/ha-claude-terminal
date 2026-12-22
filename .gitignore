@@ -10,7 +10,7 @@ yarn.lock
 # Logs
 *.log
 
-# Build files (dist/ also holds scripts/dev-deploy.sh output)
+# Build files
 build/
 dist/
 
@@ -35,5 +35,5 @@ dist/
 Thumbs.db
 .claude/
 
-# Local add-on test artifacts (volume mounted as /config during run-addon)
+# Local add-on test artifacts (volume mounted as /config in local test runs)
 config/

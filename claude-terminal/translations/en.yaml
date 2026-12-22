@@ -1,0 +1,47 @@
+---
+configuration:
+  auto_launch_claude:
+    name: Start Claude automatically
+    description: Start Claude when the terminal opens. Turn off to get a plain shell and run claude yourself.
+  claude_auto_update:
+    name: Keep Claude Code up to date
+    description: Install the official Claude Code build into /data and update it in the background on each start.
+  working_directory:
+    name: Working directory
+    description: Folder the session starts in. Empty means /config. A missing folder falls back to /config.
+  claude_code_oauth_token:
+    name: Long-lived login token
+    description: Token from claude setup-token for non-interactive login. Cannot establish Remote Control.
+  dangerously_skip_permissions:
+    name: Skip permission prompts
+    description: Run Claude without confirmation prompts. It has write access to /config. Read the security note in the documentation first. Not applied in Remote Control server mode.
+  remote_control_mode:
+    name: Remote Control mode
+    description: "off; interactive: this terminal session also appears in the Claude app and at claude.ai/code; server: sessions are started on demand from there, and the server is restarted automatically when it exits."
+  remote_control_name:
+    name: Remote Control server name
+    description: Name of the server in the Claude app and at claude.ai/code. Server mode only, default Home Assistant.
+  remote_control_spawn:
+    name: Remote Control spawn mode
+    description: "How the server creates sessions. same-dir: all share the working directory; worktree: one git worktree each; session: exactly one session. Server mode only."
+  claude_extra_args:
+    name: Extra Claude arguments
+    description: Extra flags for every start, e.g. --model claude-sonnet-5. In server mode they go to claude remote-control, so use only its flags.
+  ha_smart_context:
+    name: Home Assistant context
+    description: Generate a CLAUDE.md with information about your installation so Claude knows your setup.
+  enable_ha_mcp:
+    name: Enable ha-mcp
+    description: Register the ha-mcp server so Claude can read and control Home Assistant directly. Off removes it and its downloads.
+  ha_mcp_version:
+    name: ha-mcp version
+    description: ha-mcp release to run. 9.4.0 and later need Home Assistant 2026.12.
+  ha_mcp_settings_ui:
+    name: ha-mcp settings page
+    description: Start ha-mcp's settings web page. Set a host port for 9583/tcp under Network to open it; the link is in the add-on log.
+  persistent_apk_packages:
+    name: Extra APK packages
+    description: Alpine packages reinstalled on every start.
+  persistent_pip_packages:
+    name: Extra Python packages
+    description: Python packages reinstalled on every start.
