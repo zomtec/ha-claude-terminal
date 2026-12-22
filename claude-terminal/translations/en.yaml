@@ -32,10 +32,13 @@ configuration:
     description: Generate a CLAUDE.md with information about your installation so Claude knows your setup.
   enable_ha_mcp:
     name: Enable ha-mcp
-    description: Register the ha-mcp server so Claude can read and control Home Assistant directly.
+    description: Register the ha-mcp server so Claude can read and control Home Assistant directly. Off removes it and its downloads.
   ha_mcp_version:
     name: ha-mcp version
-    description: ha-mcp release to run.
+    description: ha-mcp release to run. 9.4.0 and later need Home Assistant 2026.12.
+  ha_mcp_settings_ui:
+    name: ha-mcp settings page
+    description: Start ha-mcp's settings web page.
   persistent_apk_packages:
     name: Extra APK packages
     description: Alpine packages reinstalled on every start.

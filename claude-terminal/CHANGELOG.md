@@ -6,6 +6,18 @@
 New option `remote_control_mode` (`off`, `interactive`, `server`) with `remote_control_name` and `remote_control_spawn`; `server` restarts `claude remote-control` whenever it exits.
 **Breaking:** `enable_remote_control` is removed; set `remote_control_mode: interactive` instead. A restart loop in `claude_extra_args` is no longer needed.
 
+### ⬆️ ha-mcp 9.5.0 by default
+Moves from 7.11.0, which left orphaned processes behind
+(homeassistant-ai/ha-mcp#2027), and now runs on the image's own Python
+instead of a downloaded one. 9.4.0 and later need Home Assistant 2026.12.
+Some tools were renamed since 7.11.0, so check allow/deny rules that name
+them.
+
+### 🧹 ha-mcp options
+- `enable_ha_mcp: false` now removes the MCP server and its downloads.
+- New `ha_mcp_settings_ui` (default off) starts ha-mcp's settings web UI.
+- ha-mcp's settings and backups move from `/data` to `/data/ha-mcp`.
+
 ## 2.7.0
 
 ### 🔒 Only Home Assistant can reach the terminal

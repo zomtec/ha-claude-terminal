@@ -30,8 +30,9 @@ Your credentials are stored under `/data` and persist across restarts and add-on
 | `remote_control_spawn` | `same-dir` | How the server creates sessions (`server` mode only): `same-dir` (shared directory), `worktree` (one git worktree per session) or `session` (a single session). |
 | `claude_extra_args` | `""` | Extra flags appended to every Claude launch, e.g. `--model claude-sonnet-5`. Parsed like a shell command line, so quoting works: `--append-system-prompt 'be terse'` arrives as one argument. |
 | `ha_smart_context` | `true` | Generate a CLAUDE.md with your HA system info so Claude knows your setup. |
-| `enable_ha_mcp` | `true` | Register the [ha-mcp](https://github.com/homeassistant-ai/ha-mcp) MCP server so Claude can control Home Assistant directly. |
-| `ha_mcp_version` | `"7.11.0"` | ha-mcp release to run. |
+| `enable_ha_mcp` | `true` | Register the [ha-mcp](https://github.com/homeassistant-ai/ha-mcp) MCP server so Claude can control Home Assistant directly. Off removes it and its downloads. |
+| `ha_mcp_version` | `"9.5.0"` | ha-mcp release to run. 9.4.0 and later need Home Assistant 2026.12. |
+| `ha_mcp_settings_ui` | `false` | Start the ha-mcp settings web UI (local only, inside the add-on). |
 | `persistent_apk_packages` | `[]` | APK packages reinstalled on every startup. |
 | `persistent_pip_packages` | `[]` | Python packages reinstalled on every startup. |
 
@@ -71,7 +72,7 @@ The terminal starts in `/config` (your Home Assistant configuration). Also mount
 
 The bundled [ha-mcp](https://github.com/homeassistant-ai/ha-mcp) server connects Claude to Home Assistant through the Supervisor API — no token setup needed. Claude can query states, control devices, and manage automations, scripts, and dashboards in natural language.
 
-ha-mcp requires Python 3.13, which Alpine doesn't ship — the add-on provisions a managed Python build via [uv](https://github.com/astral-sh/uv) into `/data` on first use (a one-time ~150–250 MB download that persists across restarts and is included in HA backups). The environment is pre-warmed in the background at startup so the first MCP connection is fast.
+ha-mcp is downloaded on first start and keeps its settings and backups in `/data/ha-mcp`.
 
 Disable it with `enable_ha_mcp: false` if you don't want Claude to have this access.
 
