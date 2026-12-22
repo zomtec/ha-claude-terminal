@@ -238,7 +238,8 @@ ensure_native_claude_usable() {
 # An update can pull a build this image's libc can't run; don't let it linger
 # on PATH for the next launch or reconnect.
 refresh_native_claude() {
-    timeout 900 "$HOME/.local/bin/claude" update >/dev/null 2>&1 </dev/null || true
+    timeout 900 "$HOME/.local/bin/claude" update >/dev/null 2>&1 </dev/null \
+        || bashio::log.warning "claude update failed; keeping the installed version"
     if [ -x "$HOME/.local/bin/claude" ] && ! native_claude_runs; then
         bashio::log.warning "Updated Claude Code no longer runs in this image; removing it and falling back to the bundled copy"
         rm -f "$HOME/.local/bin/claude"
@@ -295,31 +296,37 @@ update_claude() {
 }
 
 # Idle: no session of the server ($1) runs a command (a bash child), and no
-# transcript has changed for an hour. No transcripts at all counts as busy.
+# transcript has changed for 30 minutes. No transcripts at all counts as busy.
 server_is_idle() {
     local session projects="$HOME/.claude/projects"
     for session in $(pgrep -P "$1"); do
         pgrep -x -P "$session" bash >/dev/null && return 1
     done
     [ -n "$(find "$projects" -name '*.jsonl' 2>/dev/null | head -n 1)" ] \
-        && [ -z "$(find "$projects" -name '*.jsonl' -mmin -60 2>/dev/null | head -n 1)" ]
+        && [ -z "$(find "$projects" -name '*.jsonl' -mmin -30 2>/dev/null | head -n 1)" ]
 }
 
 # `claude remote-control` runs for weeks and never switches to an installed
 # update by itself. Restart it while its sessions are idle; it resumes them.
 # An interactive session is left alone: a restart would close the chat.
 restart_idle_server() {
-    local pid native="$HOME/.local/bin/claude"
-    pid=$(pgrep -o -f '^claude remote-control') || return 0
-    [ -x "$native" ] && server_is_idle "$pid" || return 0
+    local pid version native="$HOME/.local/bin/claude"
+    pgrep -f '^claude remote-control' >/dev/null && [ -x "$native" ] || return 0
 
     refresh_native_claude
     [ -x "$native" ] || return 0
+    pid=$(pgrep -o -f '^claude remote-control') || return 0
     [ "/proc/$pid/exe" -ef "$native" ] && return 0
-    # Someone may have started working during the update
-    server_is_idle "$pid" || return 0
 
-    bashio::log.info "Restarting the idle Claude server to use the updated Claude Code"
+    version=$(basename "$(readlink -f "$native")")
+    if ! server_is_idle "$pid"; then
+        [ "$waiting_version" = "$version" ] \
+            || bashio::log.info "Claude Code ${version} is ready; the server switches to it once idle"
+        waiting_version=$version
+        return 0
+    fi
+
+    bashio::log.info "Restarting the idle Claude server to use Claude Code ${version}"
     # Keep the pane when the server exits, then run its command again
     tmux set-option -w -t claude remain-on-exit on || return 0
     kill "$pid" 2>/dev/null || true
@@ -332,7 +339,8 @@ start_server_updater() {
     [ "$(bashio::config 'claude_auto_update' 'true')" = "true" ] || return 0
     [ "$(bashio::config 'auto_launch_claude' 'true')" = "true" ] || return 0
     (
-        while sleep "${SERVER_UPDATE_INTERVAL:-3600}"; do
+        waiting_version=""
+        while sleep "${SERVER_UPDATE_INTERVAL:-1800}"; do
             restart_idle_server || true
         done
     ) &
