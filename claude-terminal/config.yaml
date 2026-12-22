@@ -1,7 +1,7 @@
 ---
 name: "Claude Terminal (test)"
 description: "Web terminal with Anthropic's Claude Code CLI and persistent auth"
-version: "2.7.0-test.4"
+version: "2.7.0-test.5"
 slug: "claude_terminal"
 init: false
 
