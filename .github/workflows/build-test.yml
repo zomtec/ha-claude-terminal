@@ -28,8 +28,8 @@ jobs:
         with:
           dockerfile: claude-terminal/Dockerfile
           failure-threshold: error
-          # HA add-ons use BUILD_FROM arg for base image and Alpine rolling packages
-          ignore: DL3006,DL3018
+          # Alpine packages are deliberately not pinned
+          ignore: DL3018
 
   build:
     name: Build (${{ matrix.arch }})
@@ -39,9 +39,7 @@ jobs:
       matrix:
         include:
           - arch: amd64
-            build_from: ghcr.io/home-assistant/amd64-base:3.24
           - arch: aarch64
-            build_from: ghcr.io/home-assistant/aarch64-base:3.24
     steps:
       - uses: actions/checkout@v7
 
@@ -61,8 +59,6 @@ jobs:
           load: ${{ matrix.arch == 'amd64' }}
           platforms: ${{ matrix.arch == 'amd64' && 'linux/amd64' || 'linux/arm64' }}
           tags: test/claude-terminal:${{ matrix.arch }}
-          build-args: |
-            BUILD_FROM=${{ matrix.build_from }}
 
       - name: Smoke test — image is runnable
         if: matrix.arch == 'amd64'

@@ -11,7 +11,7 @@ This repository (`zomtec/ha-claude-terminal`, a fork of `heytcass/home-assistant
 ### Commands
 ```bash
 # Build
-podman build --build-arg BUILD_FROM=ghcr.io/home-assistant/amd64-base:3.24 -t local/claude-terminal ./claude-terminal
+podman build -t local/claude-terminal ./claude-terminal
 
 # Run locally
 podman run -p 7681:7681 -v $(pwd)/config:/config local/claude-terminal
@@ -32,6 +32,7 @@ curl -X GET http://localhost:7681/
 ### Add-on Structure (claude-terminal/)
 - **config.yaml** - Home Assistant add-on configuration (options schema, ingress, volume maps)
 - **Dockerfile** - Alpine-based image; all runtime packages (ttyd, tmux, nodejs, uv, ...) are baked in so startup never depends on the network
+- **requirements.txt** - Pinned uv version, kept separate so Dependabot can update it
 - **build.yaml** - Multi-architecture build configuration (amd64, aarch64); images are prebuilt on GHCR and pulled by the Supervisor. **Images are built only when a merge to main bumps `version` in config.yaml** (release.yml tags `v<version>` and publishes) — any other merge ships nothing to users
 - **run.sh** - Startup script: environment/persistence setup, background Claude auto-update, ttyd launch
 - **scripts/** - Support scripts copied to `/opt/scripts/` (welcome banner, health check, HA context, MCP setup, persist-install, Remote Control server loop, ha-mcp wait, tmux config, nginx configs, and `ttyd-extras.js` + `build-ttyd-index.sh` for the browser page)
@@ -61,7 +62,7 @@ curl -X GET http://localhost:7681/
 ### Local Container Testing
 ```bash
 # Build test version
-podman build --build-arg BUILD_FROM=ghcr.io/home-assistant/amd64-base:3.24 -t local/claude-terminal:test ./claude-terminal
+podman build -t local/claude-terminal:test ./claude-terminal
 
 # Run test container (options.json lives in /data inside a real add-on)
 mkdir -p /tmp/test-data
