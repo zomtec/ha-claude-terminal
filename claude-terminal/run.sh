@@ -279,8 +279,8 @@ update_claude() {
         # pipe, the claude binary the script launches inherits that pipe as
         # stdin and can block forever reading from it once curl exits (#126).
         # A file plus stdin from /dev/null gives every child a closed stdin.
-        installer=$(mktemp /tmp/claude-install.XXXXXX.sh)
-        if curl -fsSL --connect-timeout 10 https://claude.ai/install.sh -o "$installer" \
+        if installer=$(mktemp) \
+            && curl -fsSL --connect-timeout 10 https://claude.ai/install.sh -o "$installer" \
             && bash "$installer" </dev/null >/dev/null 2>&1 \
             && [ -x "$HOME/.local/bin/claude" ] && native_claude_runs; then
             bashio::log.info "Persistent Claude Code installed: $("$HOME/.local/bin/claude" --version 2>/dev/null || echo 'version unknown')"
