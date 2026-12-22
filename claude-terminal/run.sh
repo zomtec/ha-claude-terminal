@@ -601,6 +601,42 @@ warn_remote_control() {
     fi
 }
 
+# Serve ha-mcp's settings page on 9583 if it is on and the port is published
+publish_ha_mcp_page() {
+    local conf=/run/claude-terminal/ha-mcp.conf enabled page port host
+    rm -f "$conf"
+
+    enabled=$(bashio::config 'enable_ha_mcp' 'true') || enabled=""
+    page=$(bashio::config 'ha_mcp_settings_ui' 'false') || page=""
+    [ "$enabled" = "true" ] && [ "$page" = "true" ] || return 0
+
+    port=$(bashio::addon.port 9583/tcp 2>/dev/null) || port=""
+    if ! [[ "$port" =~ ^[0-9]+$ ]]; then
+        bashio::log.warning "ha-mcp settings page: set a host port for 9583/tcp under Network to open it"
+        return 0
+    fi
+
+    mkdir -p "$(dirname "$conf")"
+    cp /opt/scripts/nginx-ha-mcp.conf "$conf"
+
+    host=$(bashio::info.hostname 2>/dev/null) || host=""
+    log_ha_mcp_page_url "${host:-homeassistant}.local:${port}" &
+}
+
+# ha-mcp starts with the first Claude session, so wait for its page
+log_ha_mcp_page_url() {
+    local url
+    while true; do
+        url=$(cat /data/ha-mcp/ui.url 2>/dev/null) || url=""
+        if [[ "$url" == http://127.0.0.1:9584/* ]] \
+            && curl -fs --max-time 5 -o /dev/null "$url"; then
+            bashio::log.info "ha-mcp settings page: http://$1/${url#http://127.0.0.1:9584/}"
+            return 0
+        fi
+        sleep 10
+    done
+}
+
 # Put nginx in front of ttyd so only the Supervisor's ingress proxy (and
 # loopback) can reach the terminal — see scripts/nginx.conf for why (#146).
 # Two deliberate exceptions open it to any client:
@@ -631,6 +667,8 @@ start_ingress_proxy() {
         mkdir -p "$(dirname "$open_gate")"
         echo 'allow all;' > "$open_gate"
     fi
+
+    publish_ha_mcp_page
 
     nginx -c /opt/scripts/nginx.conf \
         || bashio::exit.nok "nginx failed to start; the web terminal would be unreachable"

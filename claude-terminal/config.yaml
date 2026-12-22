@@ -28,8 +28,10 @@ panel_admin: true
 # the gate to every client — see start_ingress_proxy in run.sh (#146).
 ports:
   7681/tcp: null
+  9583/tcp: null
 ports_description:
   7681/tcp: "Direct web terminal access. Not needed for ingress, and NOT password-protected: anyone who can reach this port (and any other add-on) gets a root shell in the container, with no Home Assistant login. Leave unset unless the port is firewalled."
+  9583/tcp: "ha-mcp settings page (needs ha_mcp_settings_ui). Anyone on your network who has the link from the add-on log can open it, without a Home Assistant login."
 
 # Add-on configuration options
 options:

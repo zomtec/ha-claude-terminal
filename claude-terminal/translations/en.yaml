@@ -38,7 +38,7 @@ configuration:
     description: ha-mcp release to run. 9.4.0 and later need Home Assistant 2026.12.
   ha_mcp_settings_ui:
     name: ha-mcp settings page
-    description: Start ha-mcp's settings web page.
+    description: Start ha-mcp's settings web page. Set a host port for 9583/tcp under Network to open it; the link is in the add-on log.
   persistent_apk_packages:
     name: Extra APK packages
     description: Alpine packages reinstalled on every start.

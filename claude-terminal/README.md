@@ -51,7 +51,7 @@ Works out of the box. All options:
 | `ha_smart_context` | `true` | Generate HA context file for Claude |
 | `enable_ha_mcp` | `true` | Home Assistant MCP server integration |
 | `ha_mcp_version` | `"9.5.0"` | ha-mcp release to run |
-| `ha_mcp_settings_ui` | `false` | Start the ha-mcp settings web UI |
+| `ha_mcp_settings_ui` | `false` | Start the ha-mcp settings web UI (needs a host port for `9583/tcp`) |
 | `persistent_apk_packages` | `[]` | APK packages to install on startup |
 | `persistent_pip_packages` | `[]` | pip packages to install on startup |
 

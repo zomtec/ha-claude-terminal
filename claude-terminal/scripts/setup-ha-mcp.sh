@@ -103,6 +103,7 @@ configure_ha_mcp_server() {
         --env "HOMEASSISTANT_URL=http://supervisor/core" \
         --env 'HOMEASSISTANT_TOKEN=${SUPERVISOR_TOKEN}' \
         --env "HA_MCP_DISABLE_SETTINGS_UI=${settings_ui_off}" \
+        --env "HA_MCP_SIDECAR_PORT=9584" \
         --env "HA_MCP_CONFIG_DIR=${HA_MCP_DATA_DIR}" \
         --env "HAMCP_BACKUP_DIR=${HA_MCP_DATA_DIR}/backups" \
         -- uvx --python 3.14 --index-strategy unsafe-best-match "ha-mcp@${version}"; then
@@ -115,7 +116,7 @@ configure_ha_mcp_server() {
         bashio::log.info "Pre-warming ha-mcp environment in background"
     else
         bashio::log.warning "Failed to configure ha-mcp - continuing without MCP integration"
-        bashio::log.warning "You can manually run: claude mcp add home-assistant --env HOMEASSISTANT_URL=http://supervisor/core --env 'HOMEASSISTANT_TOKEN=\${SUPERVISOR_TOKEN}' --env HA_MCP_DISABLE_SETTINGS_UI=${settings_ui_off} --env HA_MCP_CONFIG_DIR=${HA_MCP_DATA_DIR} --env HAMCP_BACKUP_DIR=${HA_MCP_DATA_DIR}/backups -- uvx --python 3.14 --index-strategy unsafe-best-match ha-mcp@${version}"
+        bashio::log.warning "You can manually run: claude mcp add home-assistant --env HOMEASSISTANT_URL=http://supervisor/core --env 'HOMEASSISTANT_TOKEN=\${SUPERVISOR_TOKEN}' --env HA_MCP_DISABLE_SETTINGS_UI=${settings_ui_off} --env HA_MCP_SIDECAR_PORT=9584 --env HA_MCP_CONFIG_DIR=${HA_MCP_DATA_DIR} --env HAMCP_BACKUP_DIR=${HA_MCP_DATA_DIR}/backups -- uvx --python 3.14 --index-strategy unsafe-best-match ha-mcp@${version}"
     fi
 }
 
