@@ -56,7 +56,7 @@ init_environment() {
     # uv's cache (ha-mcp and its dependencies, fetched by uvx) only grows:
     # every ha-mcp version leaves its unpacked archives behind (435 MB
     # observed). It is excluded from backups but still fills the disk.
-    # Prune now, before setup_ha_mcp pre-warms ha-mcp: a running ha-mcp
+    # Prune now, before setup_ha_mcp starts ha-mcp: a running ha-mcp
     # executes out of the cache and holds its lock.
     prune_uv_cache
 
@@ -90,7 +90,7 @@ migrate_legacy_auth_files() {
             bashio::log.info "Migrating auth files from: $legacy_path"
 
             # Copy files to new location
-            if cp -r "$legacy_path"/* "$target_dir/" 2>/dev/null; then
+            if cp -R "$legacy_path"/* "$target_dir/" 2>/dev/null; then
                 # Set proper permissions
                 find "$target_dir" -type f -exec chmod 600 {} \;
 
@@ -113,14 +113,22 @@ migrate_legacy_auth_files() {
     fi
 }
 
+version_in_use() {
+    local exe
+    for exe in /proc/[0-9]*/exe; do
+        [ "$exe" -ef "$1" ] && return 0
+    done
+    return 1
+}
+
 # The native CLI self-updates through its own path even when
 # claude_auto_update is false (autoUpdatesProtectedForNative exempts native
 # installs from the autoUpdates toggle), leaving a ~250 MB binary behind in
 # versions/ on every update — dead weight carried into every HA backup from
 # then on (#114; same failure mode as the npm cache in #103). Keep the
 # version the active symlink resolves to plus the newest entry (rollback),
-# prune the rest. A pruned binary that is mid-execution keeps running — the
-# inode stays alive until the process exits — so no session check is needed.
+# prune the rest, except versions still running: a Remote Control server
+# starts its sessions from its own binary.
 # Runs unconditionally: the growth is not governed by claude_auto_update.
 prune_claude_versions() {
     local versions_dir="$XDG_DATA_HOME/claude/versions"
@@ -135,6 +143,7 @@ prune_claude_versions() {
         [ -e "$entry" ] || continue
         [ "$entry" = "$active" ] && continue
         [ "$entry" = "$newest" ] && continue
+        version_in_use "$entry" && continue
         rm -rf "$entry"
         pruned=$((pruned + 1))
     done
@@ -226,6 +235,17 @@ ensure_native_claude_usable() {
     return 1
 }
 
+# An update can pull a build this image's libc can't run; don't let it linger
+# on PATH for the next launch or reconnect.
+refresh_native_claude() {
+    timeout 900 "$HOME/.local/bin/claude" update >/dev/null 2>&1 </dev/null \
+        || bashio::log.warning "claude update failed; keeping the installed version"
+    if [ -x "$HOME/.local/bin/claude" ] && ! native_claude_runs; then
+        bashio::log.warning "Updated Claude Code no longer runs in this image; removing it and falling back to the bundled copy"
+        rm -f "$HOME/.local/bin/claude"
+    fi
+}
+
 update_claude() {
     # Always neutralise a broken persistent install first, even when
     # auto-update is off, so it can't keep shadowing the bundled copy.
@@ -246,13 +266,7 @@ update_claude() {
     if [ "$native_usable" -eq 0 ]; then
         bashio::log.info "Persistent Claude Code found; checking for updates in background"
         (
-            "$HOME/.local/bin/claude" update >/dev/null 2>&1 || true
-            # An update can pull a build this image's libc can't run; don't
-            # let it linger on PATH for the next launch or reconnect.
-            if [ -x "$HOME/.local/bin/claude" ] && ! native_claude_runs; then
-                bashio::log.warning "Updated Claude Code no longer runs in this image; removing it and falling back to the bundled copy"
-                rm -f "$HOME/.local/bin/claude"
-            fi
+            refresh_native_claude
             # The update may have superseded a version; don't let the old
             # binary sit in backups until the next restart (#114).
             prune_claude_versions
@@ -266,8 +280,8 @@ update_claude() {
         # pipe, the claude binary the script launches inherits that pipe as
         # stdin and can block forever reading from it once curl exits (#126).
         # A file plus stdin from /dev/null gives every child a closed stdin.
-        installer=$(mktemp /tmp/claude-install.XXXXXX.sh)
-        if curl -fsSL --connect-timeout 10 https://claude.ai/install.sh -o "$installer" \
+        if installer=$(mktemp) \
+            && curl -fsSL --connect-timeout 10 https://claude.ai/install.sh -o "$installer" \
             && bash "$installer" </dev/null >/dev/null 2>&1 \
             && [ -x "$HOME/.local/bin/claude" ] && native_claude_runs; then
             bashio::log.info "Persistent Claude Code installed: $("$HOME/.local/bin/claude" --version 2>/dev/null || echo 'version unknown')"
@@ -278,6 +292,63 @@ update_claude() {
             bashio::log.warning "Native Claude Code install unavailable or unrunnable; using bundled copy"
         fi
         rm -f "$installer"
+    ) &
+}
+
+# Idle: no session of the server ($1) runs a command (a bash child), and no
+# transcript has an entry from the last 30 minutes. File times alone don't
+# count: Claude touches the files without anyone working. No transcripts at
+# all counts as busy.
+server_is_idle() {
+    local session newest cutoff projects="$HOME/.claude/projects"
+    for session in $(pgrep -P "$1"); do
+        pgrep -x -P "$session" bash >/dev/null && return 1
+    done
+    [ -n "$(find "$projects" -name '*.jsonl' 2>/dev/null | head -n 1)" ] || return 1
+
+    newest=$(find "$projects" -name '*.jsonl' -mmin -30 -exec tail -n 100 {} + 2>/dev/null \
+        | grep -o '"timestamp":"[^"]*"' | cut -d '"' -f 4 | sort | tail -n 1) || true
+    cutoff=$(date -u -d "@$(($(date +%s) - 1800))" '+%Y-%m-%dT%H:%M:%S')
+    [[ "$newest" < "$cutoff" ]]
+}
+
+# `claude remote-control` runs for weeks and never switches to an installed
+# update by itself. Restart it while its sessions are idle; it resumes them.
+# An interactive session is left alone: a restart would close the chat.
+restart_idle_server() {
+    local pid version native="$HOME/.local/bin/claude"
+    pgrep -f '^claude remote-control' >/dev/null && [ -x "$native" ] || return 0
+
+    refresh_native_claude
+    [ -x "$native" ] || return 0
+    pid=$(pgrep -o -f '^claude remote-control') || return 0
+    [ "/proc/$pid/exe" -ef "$native" ] && return 0
+
+    version=$(basename "$(readlink -f "$native")")
+    if ! server_is_idle "$pid"; then
+        [ "$waiting_version" = "$version" ] \
+            || bashio::log.info "Claude Code ${version} is ready; the server switches to it once idle"
+        waiting_version=$version
+        return 0
+    fi
+
+    bashio::log.info "Restarting the idle Claude server to use Claude Code ${version}"
+    # Keep the pane when the server exits, then run its command again
+    tmux set-option -w -t claude remain-on-exit on || return 0
+    kill "$pid" 2>/dev/null || true
+    timeout 30 sh -c "while kill -0 $pid 2>/dev/null; do sleep 1; done" || true
+    tmux respawn-pane -k -t claude || true
+    tmux set-option -w -u -t claude remain-on-exit || true
+}
+
+start_server_updater() {
+    [ "$(bashio::config 'claude_auto_update' 'true')" = "true" ] || return 0
+    [ "$(bashio::config 'auto_launch_claude' 'true')" = "true" ] || return 0
+    (
+        waiting_version=""
+        while sleep "${SERVER_UPDATE_INTERVAL:-1800}"; do
+            restart_idle_server || true
+        done
     ) &
 }
 
@@ -389,25 +460,33 @@ start_login_url_watcher() {
     fi
 }
 
+# Remote Control mode: off, interactive or server.
+get_remote_control_mode() {
+    local mode
+    mode=$(bashio::config 'remote_control_mode' 'off') || mode=""
+    case "$mode" in
+        interactive|server) echo "$mode" ;;
+        *) echo "off" ;;
+    esac
+}
+
 # Build extra flags for every claude launch.
 # The value is parsed once, by the shell tmux starts the session command
 # with, so ordinary quoting works: --append-system-prompt 'be terse' arrives
 # as a single argument.
+# Server mode: `remote-control` rejects global flags such as
+# --dangerously-skip-permissions, so it is left out.
 build_claude_flags() {
+    local mode="$1"
     local flags=""
 
-    if [ "$(bashio::config 'dangerously_skip_permissions' 'false')" = "true" ]; then
+    if [ "$mode" != "server" ] \
+        && [ "$(bashio::config 'dangerously_skip_permissions' 'false')" = "true" ]; then
         flags="--dangerously-skip-permissions"
     fi
 
-    # Remote Control: the *interactive* flag, not `claude remote-control`
-    # server mode. The session stays typeable in the browser and also shows
-    # up in the Claude app / claude.ai/code, where it can be driven from a
-    # phone. Server mode would be a second, headless claude process that
-    # exits after ~10 minutes offline — as the tmux session command that
-    # would take the terminal down with it. The session name is fixed:
-    # the default is the container hostname, an opaque hex slug.
-    if [ "$(bashio::config 'enable_remote_control' 'false')" = "true" ]; then
+    # Fixed name: the default would be the container's hex hostname.
+    if [ "$mode" = "interactive" ]; then
         flags="${flags:+$flags }--remote-control 'Home Assistant'"
     fi
 
@@ -454,15 +533,31 @@ export_oauth_token() {
 
 # The command tmux runs inside the session. tmux hands this string to a
 # shell, which is the single parse claude_extra_args goes through.
+# Server mode runs under remote-control-server.sh, which restarts it.
 get_session_command() {
-    local flags="$1"
+    local flags="$1" mode="$2"
 
-    if [ "$(bashio::config 'auto_launch_claude' 'true')" = "true" ]; then
-        echo "claude${flags:+ $flags}"
-    else
+    if [ "$(bashio::config 'auto_launch_claude' 'true')" != "true" ]; then
         # Shell mode: banner + interactive bash, still inside tmux for
         # reconnect persistence. Run 'claude' manually when ready.
         echo "/usr/local/bin/welcome --shell"
+        return 0
+    fi
+
+    if [ "$mode" = "server" ]; then
+        local name spawn
+        name=$(bashio::config 'remote_control_name' 'Home Assistant') || name=""
+        if [ -z "$name" ] || [ "$name" = "null" ]; then
+            name="Home Assistant"
+        fi
+        spawn=$(bashio::config 'remote_control_spawn' 'same-dir') || spawn=""
+        case "$spawn" in
+            same-dir|worktree|session) ;;
+            *) spawn="same-dir" ;;
+        esac
+        echo "/opt/scripts/remote-control-server.sh $(printf '%q' "$name") ${spawn}${flags:+ $flags}"
+    else
+        echo "claude${flags:+ $flags}"
     fi
 }
 
@@ -490,23 +585,67 @@ start_session_now() {
 # to; say so at boot rather than leaving the user to find out in the
 # terminal. Nothing here is fatal — Claude reports the actual failure.
 warn_remote_control() {
-    local flags="$1"
-    [[ "$flags" == *"--remote-control"* ]] || return 0
+    local flags="$1" mode="$2"
+    # --remote-control can also come from claude_extra_args
+    [ "$mode" != "off" ] || [[ "$flags" == *"--remote-control"* ]] || return 0
 
     if [ "$(bashio::config 'auto_launch_claude' 'true')" != "true" ]; then
-        bashio::log.warning "enable_remote_control has no effect in shell mode (auto_launch_claude=false); run 'claude --remote-control' yourself"
+        bashio::log.warning "Remote Control (${mode}) has no effect in shell mode (auto_launch_claude=false); run 'claude --remote-control' or 'claude remote-control' yourself"
         return 0
     fi
 
-    bashio::log.info "Remote Control enabled: the session appears as 'Home Assistant' in the Claude app and claude.ai/code"
+    if [ "$mode" = "server" ]; then
+        bashio::log.info "Remote Control server mode: sessions are started on demand from the Claude app, claude.ai/code and project threads. The terminal shows the server status instead of a chat; it is restarted automatically whenever it exits."
+        if [ "$(bashio::config 'dangerously_skip_permissions' 'false')" = "true" ]; then
+            bashio::log.warning "dangerously_skip_permissions has no effect in server mode (claude remote-control does not accept it); use --permission-mode in claude_extra_args instead"
+        fi
+        # Padded with spaces, so a file path doesn't match
+        if [[ " $flags " == *" remote-control "* || " $flags " == *" --remote-control "* ]]; then
+            bashio::log.warning "claude_extra_args contains 'remote-control'; with remote_control_mode 'server' it should hold only server flags such as --debug-file"
+        fi
+    else
+        bashio::log.info "Remote Control enabled: the session appears as 'Home Assistant' in the Claude app and claude.ai/code"
+        if [[ "$flags" == *"--dangerously-skip-permissions"* ]]; then
+            bashio::log.warning "dangerously_skip_permissions + Remote Control: any device signed in to this Claude account can drive an unprompted root shell with write access to /config."
+        fi
+    fi
 
     if bashio::config.has_value 'claude_code_oauth_token'; then
         bashio::log.warning "Remote Control requires a full claude.ai login; the claude_code_oauth_token from 'claude setup-token' cannot establish it. Claude will report this when it starts."
     fi
+}
 
-    if [[ "$flags" == *"--dangerously-skip-permissions"* ]]; then
-        bashio::log.warning "dangerously_skip_permissions + Remote Control: any device signed in to this Claude account can drive an unprompted root shell with write access to /config."
+# Serve ha-mcp's settings page on 9583 if it is on and the port is published
+publish_ha_mcp_page() {
+    local conf=/run/claude-terminal/ha-mcp.conf enabled page port host
+    rm -f "$conf"
+
+    enabled=$(bashio::config 'enable_ha_mcp' 'true') || enabled=""
+    page=$(bashio::config 'ha_mcp_settings_ui' 'false') || page=""
+    [ "$enabled" = "true" ] && [ "$page" = "true" ] || return 0
+
+    port=$(bashio::addon.port 9583/tcp 2>/dev/null) || port=""
+    if ! [[ "$port" =~ ^[0-9]+$ ]]; then
+        bashio::log.warning "ha-mcp settings page: set a host port for 9583/tcp under Network to open it"
+        return 0
     fi
+
+    mkdir -p "$(dirname "$conf")"
+    cp /opt/scripts/nginx-ha-mcp.conf "$conf"
+
+    # The IP, since not every network resolves .local names
+    host=$(bashio::network.ipv4_address 2>/dev/null) || host=""
+    host=${host%%[/[:space:]]*}
+    log_ha_mcp_page_url "${host:-homeassistant.local}:${port}" &
+}
+
+log_ha_mcp_page_url() {
+    local page
+    page="$(cat /data/ha-mcp/secret_path)/settings" || return 0
+    until curl -fs --max-time 5 -o /dev/null "http://127.0.0.1:9584$page"; do
+        sleep 5
+    done
+    bashio::log.info "ha-mcp settings page: http://$1$page"
 }
 
 # Put nginx in front of ttyd so only the Supervisor's ingress proxy (and
@@ -540,6 +679,8 @@ start_ingress_proxy() {
         echo 'allow all;' > "$open_gate"
     fi
 
+    publish_ha_mcp_page
+
     nginx -c /opt/scripts/nginx.conf \
         || bashio::exit.nok "nginx failed to start; the web terminal would be unreachable"
 }
@@ -548,8 +689,9 @@ start_ingress_proxy() {
 start_web_terminal() {
     # Loopback only: nginx (start_ingress_proxy) owns the add-on's port 7681
     local port=7682
-    local flags
-    flags=$(build_claude_flags)
+    local flags rc_mode
+    rc_mode=$(get_remote_control_mode)
+    flags=$(build_claude_flags "$rc_mode")
 
     if [[ "$flags" == *"--dangerously-skip-permissions"* ]]; then
         bashio::log.warning "=========================================================="
@@ -560,11 +702,14 @@ start_web_terminal() {
         bashio::log.warning "=========================================================="
     fi
 
-    warn_remote_control "$flags"
+    warn_remote_control "$flags" "$rc_mode"
 
     local session_command workdir
-    session_command=$(get_session_command "$flags")
+    session_command=$(get_session_command "$flags" "$rc_mode")
     workdir=$(get_working_directory)
+    if [ "${HA_MCP_STARTED:-}" = "true" ]; then
+        session_command="/opt/scripts/wait-ha-mcp.sh; $session_command"
+    fi
 
     bashio::log.info "Starting web terminal on loopback port ${port}, served on 7681 via nginx (auto_launch_claude=$(bashio::config 'auto_launch_claude' 'true'))"
 
@@ -630,6 +775,7 @@ main() {
     setup_commands
     update_claude
     start_version_pruner
+    start_server_updater
     install_persistent_packages
     generate_ha_context
     start_login_url_watcher

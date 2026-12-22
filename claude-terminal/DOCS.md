@@ -8,7 +8,7 @@ This add-on runs Anthropic's [Claude Code](https://docs.anthropic.com/en/docs/cl
 
 ## Installation
 
-1. Add this repository to your Home Assistant add-on store
+1. Add `https://github.com/zomtec/ha-claude-terminal` to your Home Assistant add-on store
 2. Install the Claude Terminal add-on
 3. Start the add-on
 4. Click "OPEN WEB UI" to access the terminal
@@ -21,15 +21,18 @@ Your credentials are stored under `/data` and persist across restarts and add-on
 | Option | Default | Description |
 |--------|---------|-------------|
 | `auto_launch_claude` | `true` | Start Claude immediately when the terminal opens. Set to `false` to get a shell instead (run `claude` yourself). |
-| `claude_auto_update` | `true` | Keep Claude Code current: installs the official native build into `/data` and updates it in the background on each startup. |
+| `claude_auto_update` | `true` | Keep Claude Code current: installs the official native build into `/data` and updates it in the background on each startup. A running `claude remote-control` server is also updated, once its sessions have been idle for 30 minutes. |
 | `working_directory` | `""` | Directory the terminal session starts in (default `/config`), e.g. `/config/ai_repo`. Claude asks its one-time folder-trust question on first use of a new directory. A non-existent path falls back to `/config` with a warning. |
 | `claude_code_oauth_token` | `""` | Long-lived token from `claude setup-token`, for non-interactive authentication — useful when the OAuth browser flow is impractical. Note: token auth cannot establish [Remote Control](https://code.claude.com/docs/en/remote-control) sessions; use the normal login for that. Stored in the add-on configuration (masked in the UI, but included in HA backups like all add-on options). |
 | `dangerously_skip_permissions` | `false` | Launch Claude with `--dangerously-skip-permissions` (no confirmation prompts). **Read the security note below.** |
-| `enable_remote_control` | `false` | Launch Claude with `--remote-control`, so the same session also appears as "Home Assistant" in the Claude mobile app and at [claude.ai/code](https://claude.ai/code), where you can drive it from another device. The terminal keeps working as usual. Requires a normal claude.ai login (Pro/Max/Team/Enterprise) — not `claude_code_oauth_token` or an API key. Claude asks a one-time "Enable Remote Control?" question per directory. No effect in shell mode. |
+| `remote_control_mode` | `off` | [Remote Control](https://code.claude.com/docs/en/remote-control). `interactive`: the terminal session also appears in the Claude app and at claude.ai/code. `server`: the Claude app and claude.ai/code start their own sessions here. In `server` mode, `claude_extra_args` takes only `remote-control` flags and `dangerously_skip_permissions` does not apply. |
+| `remote_control_name` | `"Home Assistant"` | Name of the server in the Claude app and at claude.ai/code (`server` mode only). |
+| `remote_control_spawn` | `same-dir` | How the server creates sessions (`server` mode only): `same-dir` (shared directory), `worktree` (one git worktree per session) or `session` (a single session). |
 | `claude_extra_args` | `""` | Extra flags appended to every Claude launch, e.g. `--model claude-sonnet-5`. Parsed like a shell command line, so quoting works: `--append-system-prompt 'be terse'` arrives as one argument. |
 | `ha_smart_context` | `true` | Generate a CLAUDE.md with your HA system info so Claude knows your setup. |
-| `enable_ha_mcp` | `true` | Register the [ha-mcp](https://github.com/homeassistant-ai/ha-mcp) MCP server so Claude can control Home Assistant directly. |
-| `ha_mcp_version` | `"7.11.0"` | ha-mcp release to run. |
+| `enable_ha_mcp` | `true` | Register the [ha-mcp](https://github.com/homeassistant-ai/ha-mcp) MCP server so Claude can control Home Assistant directly. Off removes it and its downloads. |
+| `ha_mcp_version` | `"9.5.0"` | ha-mcp release to run. 9.4.0 and later need Home Assistant 2026.12. |
+| `ha_mcp_settings_ui` | `false` | Start the ha-mcp settings web UI. To open it, also set a host port for `9583/tcp` under Network; the link is in the add-on log. Some settings there have no effect in this add-on, among them read-only mode, tool search and automatic backups. |
 | `persistent_apk_packages` | `[]` | APK packages reinstalled on every startup. |
 | `persistent_pip_packages` | `[]` | Python packages reinstalled on every startup. |
 
@@ -69,7 +72,7 @@ The terminal starts in `/config` (your Home Assistant configuration). Also mount
 
 The bundled [ha-mcp](https://github.com/homeassistant-ai/ha-mcp) server connects Claude to Home Assistant through the Supervisor API — no token setup needed. Claude can query states, control devices, and manage automations, scripts, and dashboards in natural language.
 
-ha-mcp requires Python 3.13, which Alpine doesn't ship — the add-on provisions a managed Python build via [uv](https://github.com/astral-sh/uv) into `/data` on first use (a one-time ~150–250 MB download that persists across restarts and is included in HA backups). The environment is pre-warmed in the background at startup so the first MCP connection is fast.
+ha-mcp runs once inside the add-on for all Claude sessions. It is downloaded on first start and keeps its settings and backups in `/data/ha-mcp`.
 
 Disable it with `enable_ha_mcp: false` if you don't want Claude to have this access.
 
@@ -96,4 +99,4 @@ Disable it with `enable_ha_mcp: false` if you don't want Claude to have this acc
 
 ## Credits
 
-This add-on was created with the assistance of Claude Code itself! The development process, debugging, and documentation were all completed using Claude's AI capabilities - a perfect demonstration of what this add-on can help you accomplish.
+Based on [Claude Terminal](https://github.com/heytcass/home-assistant-addons) by Tom Cassady and its contributors. Not affiliated with Anthropic.

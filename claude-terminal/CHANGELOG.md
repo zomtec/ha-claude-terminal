@@ -1,6 +1,36 @@
 # Changelog
 
+## 3.0.0
+
+First release of this fork of [heytcass/home-assistant-addons](https://github.com/heytcass/home-assistant-addons), based on its 2.7.0. Home Assistant treats it as a new add-on: log in again and set your options.
+
+### ✨ Remote Control server mode
+New option `remote_control_mode` (`off`, `interactive`, `server`) with `remote_control_name` and `remote_control_spawn`; `server` restarts `claude remote-control` whenever it exits.
+**Breaking:** `enable_remote_control` is removed; set `remote_control_mode: interactive` instead. A restart loop in `claude_extra_args` is no longer needed.
+
+### ⬆️ ha-mcp 9.5.0 by default
+Moves from 7.11.0, which left orphaned processes behind
+(homeassistant-ai/ha-mcp#2027), and now runs on the image's own Python
+instead of a downloaded one. 9.4.0 and later need Home Assistant 2026.12.
+Some tools were renamed since 7.11.0, so check allow/deny rules that name
+them.
+
+ha-mcp deprecated being launched by each Claude session (stdio), so the
+add-on now runs one local ha-mcp server that all sessions share.
+
+### 🧹 ha-mcp options
+- `enable_ha_mcp: false` now removes the MCP server and its downloads.
+- New `ha_mcp_settings_ui` (default off) starts ha-mcp's settings web UI. Set a host
+  port for `9583/tcp` to open it; the link is in the add-on log.
+- ha-mcp's settings and backups move from `/data` to `/data/ha-mcp`.
+
+### 🔄 Claude Code updates reach a running server
+A `claude remote-control` server now restarts on a new Claude Code version once all sessions have been idle for 30 minutes. Versions still running are no longer deleted.
+Fresh installs get the self-updating copy again; its installer failed on Alpine's `mktemp`.
+
 ## 2.7.0
+
+_From here on: releases of the original add-on. Issue numbers refer to its repository._
 
 ### 🔒 Only Home Assistant can reach the terminal
 The web terminal (ttyd) listened on every interface with no authentication.
