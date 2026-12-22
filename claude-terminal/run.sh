@@ -296,14 +296,20 @@ update_claude() {
 }
 
 # Idle: no session of the server ($1) runs a command (a bash child), and no
-# transcript has changed for 30 minutes. No transcripts at all counts as busy.
+# transcript has an entry from the last 30 minutes. File times alone don't
+# count: Claude touches the files without anyone working. No transcripts at
+# all counts as busy.
 server_is_idle() {
-    local session projects="$HOME/.claude/projects"
+    local session newest cutoff projects="$HOME/.claude/projects"
     for session in $(pgrep -P "$1"); do
         pgrep -x -P "$session" bash >/dev/null && return 1
     done
-    [ -n "$(find "$projects" -name '*.jsonl' 2>/dev/null | head -n 1)" ] \
-        && [ -z "$(find "$projects" -name '*.jsonl' -mmin -30 2>/dev/null | head -n 1)" ]
+    [ -n "$(find "$projects" -name '*.jsonl' 2>/dev/null | head -n 1)" ] || return 1
+
+    newest=$(find "$projects" -name '*.jsonl' -mmin -30 -exec tail -n 100 {} + 2>/dev/null \
+        | grep -o '"timestamp":"[^"]*"' | cut -d '"' -f 4 | sort | tail -n 1) || true
+    cutoff=$(date -u -d "@$(($(date +%s) - 1800))" '+%Y-%m-%dT%H:%M:%S')
+    [[ "$newest" < "$cutoff" ]]
 }
 
 # `claude remote-control` runs for weeks and never switches to an installed
