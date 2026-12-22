@@ -31,9 +31,6 @@ a test branch:
 
 Never merge the `config.yaml` changes from step 1 into `main`.
 
-Without a branch, `scripts/dev-deploy.sh root@<ha-host>` copies the working
-tree to Home Assistant over SSH as **Claude Terminal (dev)**.
-
 ### Before a release
 
 - Fresh install: login works, Claude starts, `claude-doctor` reports no problem.

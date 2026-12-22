@@ -8,23 +8,7 @@ This repository (`zomtec/ha-claude-terminal`, a fork of `heytcass/home-assistant
 
 ## Development Environment
 
-### Setup
-```bash
-# Enter the development shell (NixOS/Nix)
-nix develop
-
-# Or with direnv (if installed)
-direnv allow
-```
-
-### Core Development Commands
-- `build-addon` - Build the Claude Terminal add-on with Podman
-- `run-addon` - Run add-on locally on port 7681 with volume mapping
-- `lint-dockerfile` - Lint Dockerfile using hadolint
-- `test-endpoint` - Test web endpoint availability (curl localhost:7681)
-- `scripts/dev-deploy.sh [user@ha-host]` - Install the working tree on a real HA box as a separate "Claude Terminal (dev)" local add-on (see DEVELOPMENT.md)
-
-### Manual Commands (without aliases)
+### Commands
 ```bash
 # Build
 podman build --build-arg BUILD_FROM=ghcr.io/home-assistant/amd64-base:3.24 -t local/claude-terminal ./claude-terminal
@@ -96,10 +80,10 @@ podman exec test-claude-dev chmod +x /opt/scripts/welcome.sh
 podman stop test-claude-dev && podman rm test-claude-dev
 ```
 
-Note: `bashio::config` in the current base image fetches options from the Supervisor API, not `/data/options.json`. Outside a real Supervisor every read logs a bashio `ERROR: Failed to get addon config from Supervisor API` and returns empty, so run.sh's own defaults apply (shell mode, no auto-update) regardless of options.json. The bashio in the 3.24 base makes such a read *fail* rather than return empty, so every assignment-form read in run.sh carries a fallback (`x=$(bashio::config ...) || x=""`); without it, `set -e` ends startup at the first option read whenever the Supervisor API is unreachable. To exercise options for real, use `scripts/dev-deploy.sh` on an HA box.
+Note: `bashio::config` in the current base image fetches options from the Supervisor API, not `/data/options.json`. Outside a real Supervisor every read logs a bashio `ERROR: Failed to get addon config from Supervisor API` and returns empty, so run.sh's own defaults apply (shell mode, no auto-update) regardless of options.json. The bashio in the 3.24 base makes such a read *fail* rather than return empty, so every assignment-form read in run.sh carries a fallback (`x=$(bashio::config ...) || x=""`); without it, `set -e` ends startup at the first option read whenever the Supervisor API is unreachable. To exercise options for real, install a test branch on an HA box (see DEVELOPMENT.md).
 
 ### Production Testing
-- **Local Testing**: Use `run-addon` to test on localhost:7681
+- **Local Testing**: Run the container (see above) and open localhost:7681
 - **Container Health**: Check logs with `podman logs <container-id>`
 - **Diagnostics**: Run `claude-doctor` inside the terminal for environment/network checks
 
