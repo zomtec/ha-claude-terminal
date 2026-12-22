@@ -1,5 +1,4 @@
-ARG BUILD_FROM
-FROM ${BUILD_FROM}
+FROM ghcr.io/home-assistant/base:3.24
 
 # All runtime packages are baked into the image so startup never depends on
 # the network (ttyd/tmux/jq were previously apk-installed on every boot).
@@ -30,7 +29,9 @@ RUN apk upgrade --no-cache \
 
 # uv from PyPI, pinned rather than from apk: uv versions move faster than
 # Alpine's. musllinux wheels exist for both arches.
-RUN pip3 install --no-cache-dir --break-system-packages uv==0.11.28
+COPY requirements.txt /tmp/requirements.txt
+RUN pip3 install --no-cache-dir --break-system-packages -r /tmp/requirements.txt \
+    && rm /tmp/requirements.txt
 
 # Keep the npm cache out of persistent storage so it never lands in HA backups
 ENV npm_config_cache=/tmp/npm-cache
