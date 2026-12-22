@@ -30,7 +30,7 @@ Your credentials are stored under `/data` and persist across restarts and add-on
 | `ha_smart_context` | `true` | Generate a CLAUDE.md with your HA system info so Claude knows your setup. |
 | `enable_ha_mcp` | `true` | Register the [ha-mcp](https://github.com/homeassistant-ai/ha-mcp) MCP server so Claude can control Home Assistant directly. Off removes it and its downloads. |
 | `ha_mcp_version` | `"9.5.0"` | ha-mcp release to run. 9.4.0 and later need Home Assistant 2026.12. |
-| `ha_mcp_settings_ui` | `false` | Start the ha-mcp settings web UI. To open it, also set a host port for `9583/tcp` under Network; the link is in the add-on log. |
+| `ha_mcp_settings_ui` | `false` | Start the ha-mcp settings web UI. To open it, also set a host port for `9583/tcp` under Network; the link is in the add-on log. Some settings there have no effect in this add-on, among them read-only mode, tool search and automatic backups. |
 | `persistent_apk_packages` | `[]` | APK packages reinstalled on every startup. |
 | `persistent_pip_packages` | `[]` | Python packages reinstalled on every startup. |
 
