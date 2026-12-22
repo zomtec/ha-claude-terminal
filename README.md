@@ -2,6 +2,8 @@
 
 This repository contains a custom add-on that integrates Anthropic's Claude Code CLI with Home Assistant.
 
+It is a fork of [heytcass/home-assistant-addons](https://github.com/heytcass/home-assistant-addons), the original Claude Terminal add-on, and is developed independently since version 3.0.0.
+
 ## Installation
 
 To add this repository to your Home Assistant instance:
@@ -38,9 +40,9 @@ If you have any questions or issues with this add-on, please create an issue in 
 
 ## Credits
 
-Based on [Claude Terminal](https://github.com/heytcass/home-assistant-addons) by Tom Cassady ([@heytcass](https://github.com/heytcass)) and its contributors, forked at version 2.7.0. Developed with the help of Claude Code.
+Thanks to Tom Cassady ([@heytcass](https://github.com/heytcass)) and the contributors of the [original add-on](https://github.com/heytcass/home-assistant-addons), on whose version 2.7.0 this one is based. Developed with the help of Claude Code.
 
-This is an independent project, not affiliated with Anthropic, Home Assistant or the original author.
+This project is not affiliated with Anthropic, Home Assistant or the original author.
 
 ## License
 
