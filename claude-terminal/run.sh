@@ -197,7 +197,7 @@ setup_commands() {
     done
 
     # Write add-on version for the welcome banner (no bashio inside ttyd)
-    bashio::addon.version > /opt/scripts/addon-version 2>/dev/null \
+    bashio::app.version > /opt/scripts/addon-version 2>/dev/null \
         || echo "unknown" > /opt/scripts/addon-version
 }
 
@@ -624,7 +624,7 @@ publish_ha_mcp_page() {
     page=$(bashio::config 'ha_mcp_settings_ui' 'false') || page=""
     [ "$enabled" = "true" ] && [ "$page" = "true" ] || return 0
 
-    port=$(bashio::addon.port 9583/tcp 2>/dev/null) || port=""
+    port=$(bashio::app.port 9583/tcp 2>/dev/null) || port=""
     if ! [[ "$port" =~ ^[0-9]+$ ]]; then
         bashio::log.warning "ha-mcp settings page: set a host port for 9583/tcp under Network to open it"
         return 0
@@ -667,7 +667,7 @@ start_ingress_proxy() {
     else
         # Only a numeric host port opens the gate; an API error, null or
         # anything unexpected leaves it closed.
-        host_port=$(bashio::addon.port 7681/tcp 2>/dev/null) || host_port=""
+        host_port=$(bashio::app.port 7681/tcp 2>/dev/null) || host_port=""
         if [[ "$host_port" =~ ^[0-9]+$ ]]; then
             allow_all=true
             bashio::log.warning "Port 7681 is published on the host (${host_port}): anyone who can reach it gets a root shell with no login (see DOCS.md)"
