@@ -2,7 +2,7 @@
 
 ## 3.1.0
 
-- Phones and tablets get a key bar below the terminal: Esc, Tab, Shift+Tab, Ctrl and the arrow keys. Nothing changes on computers.
+- Phones and tablets get a key bar below the terminal: Esc, Tab, Ctrl, the arrow keys and Paste. While Claude shows its login URL, a button opens it. Nothing changes on computers.
 
 ## 3.0.1
 

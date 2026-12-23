@@ -19,7 +19,9 @@
 // continuation).
 //
 // Key bar: touch keyboards have no Ctrl, Esc, Tab or arrow keys, so touch
-// devices get a row of them below the terminal.
+// devices get a row of them below the terminal, plus Paste for login codes.
+// While Claude shows its login URL, a tappable link to it appears on top: the
+// URL wraps over several lines, and xterm.js links need a mouse.
 //
 // The decoder, key filter and key sequences are pure and exported for the
 // Node tests in tests/.
@@ -82,12 +84,34 @@
         return (app ? '\x1bO' : '\x1b[') + letter;
     }
 
+    var LOGIN_URL = /https:\/\/(?:claude\.(?:ai|com)|platform\.claude\.com|console\.anthropic\.com)\/[\w.~:\/?#@!$&()*+,;=%-]*$/;
+    var URL_PART = /^[\w.~:\/?#@!$&()*+,;=%-]+$/;
+
+    // The last complete login URL in the screen's lines, or null. Claude Code
+    // breaks it across lines; the first line that is not all URL ends it.
+    function findLoginUrl(lines) {
+        var found = null;
+        var url = '';
+        lines.forEach(function (line) {
+            var text = line.replace(/[\u2502|]/g, ' ').trim();
+            if (url && URL_PART.test(text) && !LOGIN_URL.test(text)) {
+                url += text;
+                return;
+            }
+            if (/\/oauth\/authorize\?/.test(url)) found = url;
+            var start = LOGIN_URL.exec(text);
+            url = start ? start[0] : '';
+        });
+        return found;
+    }
+
     var api = {
         decodeOsc52: decodeOsc52,
         isShiftEnter: isShiftEnter,
         SHIFT_ENTER_INPUT: SHIFT_ENTER_INPUT,
         ctrlChar: ctrlChar,
-        arrowInput: arrowInput
+        arrowInput: arrowInput,
+        findLoginUrl: findLoginUrl
     };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = api;
@@ -175,12 +199,12 @@
     var KEYS = [
         { label: 'Esc', name: 'Escape', data: '\x1b' },
         { label: 'Tab', name: 'Tab', data: '\t' },
-        { label: '\u21e7Tab', name: 'Shift+Tab', data: '\x1b[Z' },
         { label: 'Ctrl', name: 'Control', ctrl: true },
         { label: '\u2190', name: 'Left', arrow: 'D' },
         { label: '\u2191', name: 'Up', arrow: 'A' },
         { label: '\u2193', name: 'Down', arrow: 'B' },
-        { label: '\u2192', name: 'Right', arrow: 'C' }
+        { label: '\u2192', name: 'Right', arrow: 'C' },
+        { label: 'Paste', name: 'Paste', paste: true }
     ];
 
     var bar = null;
@@ -194,6 +218,18 @@
         ctrlButton.style.color = on ? '#1a1b26' : '#c0caf5';
     }
 
+    // The prompt covers plain HTTP and refused access: iOS can paste into it
+    function pasteClipboard() {
+        function send(text) { if (text) win.term.paste(text); }
+        function ask() { send(win.prompt('Paste the text here:')); }
+        var clipboard = win.navigator.clipboard;
+        if (!win.isSecureContext || !clipboard || typeof clipboard.readText !== 'function') {
+            ask();
+            return;
+        }
+        clipboard.readText().then(send, ask);
+    }
+
     function pressKey(key) {
         if (key.ctrl) {
             armCtrl(!ctrlArmed);
@@ -201,6 +237,10 @@
         }
         var ctrl = ctrlArmed;
         armCtrl(false);
+        if (key.paste) {
+            pasteClipboard();
+            return;
+        }
         var app = win.term.modes.applicationCursorKeysMode;
         win.term.input(key.arrow ? arrowInput(key.arrow, ctrl, app) : key.data, true);
     }
@@ -244,12 +284,37 @@
         };
     }
 
+    var loginLink = null;
+    function updateLoginLink() {
+        var buffer = win.term.buffer.active;
+        var lines = [];
+        for (var i = 0; i < win.term.rows; i++) {
+            var line = buffer.getLine(buffer.viewportY + i);
+            lines.push(line ? line.translateToString(true) : '');
+        }
+        var url = findLoginUrl(lines);
+        if (url && loginLink.href !== url) loginLink.href = url;
+        loginLink.style.display = url ? 'block' : 'none';
+    }
+
+    function addLoginLink() {
+        loginLink = doc.createElement('a');
+        loginLink.textContent = 'Open login page';
+        loginLink.target = '_blank';
+        loginLink.rel = 'noopener noreferrer';
+        loginLink.style.cssText = 'position:fixed;left:4px;right:4px;z-index:9;display:none;' +
+            'padding:12px;border-radius:4px;font:bold 15px sans-serif;text-align:center;' +
+            'text-decoration:none;background:#d97757;color:#1a1b26;';
+        doc.body.appendChild(loginLink);
+    }
+
     var lastHeight = 0;
     function layout() {
         var area = visibleArea();
         var barTop = Math.max(area.top, area.bottom - BAR_HEIGHT);
         var height = barTop - area.top;
         bar.style.top = barTop + 'px';
+        loginLink.style.top = (area.top + 4) + 'px';
         doc.body.style.minHeight = '0';
         doc.body.style.marginTop = area.top + 'px';
         doc.body.style.height = height + 'px';
@@ -293,6 +358,8 @@
         });
         armCtrl(false);
         doc.body.appendChild(bar);
+        addLoginLink();
+        win.setInterval(updateLoginLink, 1000);
 
         watchViewport(win);
         try {
