@@ -90,9 +90,15 @@ backup_exclude:
 
 # Volume mappings for file access
 map:
-  - config:rw            # Home Assistant configuration files
-  - all_addon_configs:rw # Other add-ons' config directories (/addon_configs)
-  - share:rw             # Shared folder between add-ons and HA
+  # Explicit paths: the defaults are /homeassistant and /app_configs
+  - type: homeassistant_config # Home Assistant configuration files
+    read_only: false
+    path: /config
+  - type: all_app_configs # Other add-ons' config directories
+    read_only: false
+    path: /addon_configs
+  - type: share # Shared folder between add-ons and HA
+    read_only: false
 
 # API access for Home Assistant integration
 # hassio_api + role manager: /addons (HA Smart Context lists installed
