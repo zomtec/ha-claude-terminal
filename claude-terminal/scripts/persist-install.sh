@@ -1,4 +1,4 @@
-#!/usr/bin/with-contenv bashio
+#!/bin/bash
 #
 # persist-install - Install packages that persist across container restarts
 #

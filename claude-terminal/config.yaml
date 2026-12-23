@@ -1,7 +1,7 @@
 ---
 name: "Claude Terminal"
 description: "Web terminal with Anthropic's Claude Code CLI and persistent auth"
-version: "3.1.0"
+version: "4.0.0"
 slug: "claude_terminal"
 init: false
 
@@ -44,9 +44,8 @@ options:
   dangerously_skip_permissions: false
   remote_control_mode: "off"
   claude_extra_args: ""
-  ha_smart_context: true
   enable_ha_mcp: true
-  ha_mcp_version: "9.5.0"
+  ha_mcp_version: ""
   ha_mcp_settings_ui: false
   persistent_apk_packages: []
   persistent_pip_packages: []
@@ -60,7 +59,6 @@ schema:
   remote_control_name: str?
   remote_control_spawn: list(same-dir|worktree|session)?
   claude_extra_args: str?
-  ha_smart_context: bool?
   enable_ha_mcp: bool?
   ha_mcp_version: str?
   ha_mcp_settings_ui: bool?
@@ -101,10 +99,9 @@ map:
     read_only: false
 
 # API access for Home Assistant integration
-# hassio_api + role manager: /addons (HA Smart Context lists installed
-#   add-ons) needs manager; /core/info and /host/info need only default
-# homeassistant_api: the /core/api/* proxy used by ha-context, the tmux
-#   status bar, and ha-mcp
+# hassio_api + role manager: ha-mcp lists the add-ons and reads their logs
+# homeassistant_api: the /core/api/* proxy used by ha-mcp, the login
+#   notification and the tmux status bar
 # No auth_api: it grants only http://supervisor/auth, which validates a Home
 #   Assistant username and password. Nothing here calls it.
 hassio_api: true

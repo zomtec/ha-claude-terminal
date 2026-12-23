@@ -1,57 +1,14 @@
 #!/bin/bash
 
-# login-url-watcher — background loop that detects Claude Code's OAuth login
-# URL and delivers it as a clickable Home Assistant persistent notification.
-#
-# Why: the browser terminal's "c to copy" never reliably reaches the OS
-# clipboard. Claude Code emits the OSC 52 copy escape sequence twice per
-# keypress; tmux's relay of both copies races the browser's async Clipboard
-# API, and the write silently never completes. That's true even with tmux
-# and the browser fully correctly configured — see claude-login-url.sh for
-# the SSH-based fallback this reuses the same extraction logic from. Rather
-# than depend on SSH being enabled, this watches for the URL automatically
-# and surfaces it in the HA UI directly, with no manual steps.
-#
-# Runs as a background loop for the life of the container (started once from
-# run.sh); cheap when idle since it only polls a local tmux pane.
-#
-# The URL is located anywhere on the line rather than anchored at column 0,
-# and every fragment is reduced to its run of URL characters, so an indented
-# or bordered login prompt neither defeats the match nor splices stray
-# characters into the middle of the reassembled URL.
+# login-url-watcher — posts the OAuth login URL Claude shows as a Home
+# Assistant notification, since the URL wraps in the terminal and is easily
+# damaged when copied. Started once by run.sh; polls the local tmux session.
+
+# shellcheck source=login-url.sh
+source "$(dirname "$(readlink -f "$0")")/login-url.sh"
 
 NOTIFICATION_ID="claude_login_url"
-POLL_INTERVAL=3
-
-extract_url() {
-    tmux capture-pane -p -J -t claude -S -500 2>/dev/null | awk '
-        # Only an OAuth authorize link is a login URL. Remote Control session
-        # links and doc links are claude.ai URLs too, and with
-        # claude_code_oauth_token set there is no credentials file, so
-        # without this they were posted as "Claude Code login". The check runs
-        # on the reassembled URL, so it holds however the path was wrapped,
-        # and a later non-login link never displaces the login one.
-        function finish() {
-            if (url ~ /\/oauth\/authorize/) found = url
-            url = ""; collecting = 0
-        }
-        $0 ~ /https:\/\/(claude\.(com|ai)|console\.anthropic\.com|platform\.claude\.com)/ {
-            finish()
-            match($0, /https:\/\/[A-Za-z0-9._~:\/?#@!$&()*+,;=%-]*/)
-            url = substr($0, RSTART, RLENGTH)
-            collecting = 1
-            next
-        }
-        # Text after the fragment means the line is not part of the URL:
-        # `claude auth login` prints its prompt right below, with no blank line
-        collecting {
-            if (match($0, /[A-Za-z0-9._~:\/?#@!$&()*+,;=%-]+/) && substr($0, RSTART + RLENGTH) !~ /[A-Za-z0-9]/) {
-                url = url substr($0, RSTART, RLENGTH)
-            } else { finish() }
-        }
-        END { finish(); print found }
-    '
-}
+POLL_INTERVAL="${POLL_INTERVAL:-3}"
 
 is_logged_in() {
     local cred="$HOME/.claude/.credentials.json"
@@ -98,11 +55,12 @@ while true; do
         if is_logged_in; then
             if [ "$notified" = "1" ]; then
                 dismiss
+                # last_url stays: the old URL can still be in the scrollback
+                # when the login token expires
                 notified=0
-                last_url=""
             fi
         else
-            url=$(extract_url)
+            url=$(find_login_url)
             if [ -n "$url" ] && [ "$url" != "$last_url" ]; then
                 notify "$url"
                 last_url="$url"

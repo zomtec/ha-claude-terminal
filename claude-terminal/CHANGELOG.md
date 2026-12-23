@@ -1,5 +1,24 @@
 # Changelog
 
+## 4.0.0
+
+**Breaking:**
+- `ha_smart_context` and the `ha-context` command are removed. Claude Code never read the generated file; ha-mcp gives it the same information, always current.
+- `ha_mcp_version` is empty by default and then runs the ha-mcp release tested with the add-on. Home Assistant keeps your saved value: clear the field to get new ha-mcp releases with add-on updates.
+
+**Fixed:**
+- Claude and Remote Control start with your options even if the Supervisor doesn't answer during startup.
+- In `server` mode, Remote Control comes back within a minute if the whole terminal session ends.
+- An automatic Claude Code update no longer closes a second tmux window. It now applies to `remote_control_mode: server` only.
+- ha-mcp works in every directory, not only in `/config`.
+- Extra apk and pip packages install in the background and no longer delay the start. They can be missing for the first moments.
+- `claude-login-url` and the login notification find the login URL in every tmux window, and an old URL is not announced again.
+- `claude-doctor` checks the Claude Code that is really in use, and ha-mcp.
+- The status bar shows a login by `claude_code_oauth_token` as logged in.
+- With port 7681 published, other web pages can no longer connect to the terminal.
+
+Images are now started and tested before they are published.
+
 ## 3.1.0
 
 - Phones and tablets get a key bar below the terminal: Esc, Tab, Ctrl, the arrow keys and Paste. While Claude shows its login URL, a button opens it. Nothing changes on computers.
