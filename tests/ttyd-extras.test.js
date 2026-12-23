@@ -15,7 +15,7 @@ const vm = require('node:vm');
 
 const SOURCE_PATH = path.join(__dirname, '..', 'claude-terminal', 'scripts', 'ttyd-extras.js');
 const SOURCE = fs.readFileSync(SOURCE_PATH, 'utf8');
-const { decodeOsc52 } = require(SOURCE_PATH);
+const { decodeOsc52, ctrlChar, arrowInput } = require(SOURCE_PATH);
 
 const b64 = (s) => Buffer.from(s).toString('base64');
 
@@ -79,30 +79,47 @@ test('treats an empty payload as an empty write', () => {
 // --- Browser half: the OSC 52 handler on ttyd's window.term ---
 
 function element() {
-    return { style: {}, setAttribute() {}, textContent: '' };
+    const listeners = {};
+    return {
+        style: { setProperty() {} },
+        attributes: {},
+        children: [],
+        setAttribute(name, value) { this.attributes[name] = value; },
+        appendChild(el) { this.children.push(el); },
+        addEventListener: (type, fn) => { listeners[type] = fn; },
+        click: () => listeners.click(),
+        textContent: '',
+    };
 }
 
 // A fake page: window.term with a parser that records registered handlers,
 // a clipboard, a document whose execCommand('copy') dispatches a copy event
 // to capture listeners (only when `gesture` is true, as browsers do), and
 // manual timers.
-function loadPage({ secure = true, clipboard = 'ok', gesture = true } = {}) {
+function loadPage({ secure = true, clipboard = 'ok', gesture = true, touch = false } = {}) {
     const handlers = [];
     const inputs = [];
     const keyHandlers = [];
     const term = {
         parser: { registerOscHandler: (id, fn) => handlers.push({ id, fn, term }) },
         attachCustomKeyEventHandler: (fn) => keyHandlers.push(fn),
-        input: (data, wasUserInput) => inputs.push({ data, wasUserInput }),
+        input: (data, wasUserInput) => term._core.coreService.triggerDataEvent(data, wasUserInput),
+        modes: { applicationCursorKeysMode: false },
+        textarea: element(),
+        _core: { coreService: { triggerDataEvent: (data, wasUserInput) => inputs.push({ data, wasUserInput }) } },
     };
     const written = [];
     const copied = [];
     const listeners = new Set();
     const toasts = [];
+    const bars = [];
+    const pageListeners = {};
+    let resizes = 0;
     const intervals = [];
 
     const doc = {
-        body: { appendChild: (el) => toasts.push(el) },
+        body: { style: {}, appendChild: (el) => (el.attributes.role === 'toolbar' ? bars : toasts).push(el) },
+        documentElement: element(),
         createElement: element,
         addEventListener: (type, fn) => { if (type === 'copy') listeners.add(fn); },
         removeEventListener: (type, fn) => { if (type === 'copy') listeners.delete(fn); },
@@ -134,11 +151,18 @@ function loadPage({ secure = true, clipboard = 'ok', gesture = true } = {}) {
         setTimeout: () => 0,
         clearTimeout() {},
         atob: (s) => Buffer.from(s, 'base64').toString('latin1'),
+        matchMedia: () => ({ matches: touch }),
+        innerHeight: 600,
+        visualViewport: { offsetTop: 0, height: 600, addEventListener: (type, fn) => { pageListeners[type] = fn; } },
+        addEventListener() {},
+        dispatchEvent: () => { resizes++; },
+        Event: class {},
         TextDecoder,
         Uint8Array,
         Promise,
     };
     win.self = win;
+    win.parent = win;
     vm.runInNewContext(SOURCE, win);
 
     return {
@@ -146,6 +170,13 @@ function loadPage({ secure = true, clipboard = 'ok', gesture = true } = {}) {
         handlers,
         inputs,
         key: (event) => keyHandlers[keyHandlers.length - 1](event),
+        bar: () => bars[0],
+        tap: (name) => bars[0].children.find((el) => el.attributes['aria-label'] === name).click(),
+        viewport: (offsetTop, height) => {
+            Object.assign(win.visualViewport, { offsetTop, height });
+            pageListeners.resize();
+        },
+        resizes: () => resizes,
         written,
         copied,
         toast: () => (toasts[0] ? toasts[0].textContent : null),
@@ -254,4 +285,59 @@ test('plain Enter and other modifier combinations go through untouched', () => {
     assert.strictEqual(page.key(key('keydown', 'Enter', { shiftKey: true, metaKey: true })), true);
     assert.strictEqual(page.key(key('keydown', 'a', { shiftKey: true })), true);
     assert.deepStrictEqual(page.inputs, []);
+});
+
+// --- Key bar ---
+
+test('maps typed characters to control characters', () => {
+    assert.strictEqual(ctrlChar('c'), '\x03');
+    assert.strictEqual(ctrlChar('C'), '\x03');
+    assert.strictEqual(ctrlChar('['), '\x1b');
+    assert.strictEqual(ctrlChar(' '), '\x00');
+    assert.strictEqual(ctrlChar('1'), null);
+    assert.strictEqual(ctrlChar('\u00e4'), null);
+});
+
+test('arrow keys follow the cursor mode and Ctrl', () => {
+    assert.strictEqual(arrowInput('A', false, false), '\x1b[A');
+    assert.strictEqual(arrowInput('A', false, true), '\x1bOA');
+    assert.strictEqual(arrowInput('D', true, true), '\x1b[1;5D');
+});
+
+test('the key bar only appears on touch devices', () => {
+    assert.strictEqual(loadPage().bar(), undefined);
+    assert.strictEqual(loadPage({ touch: true }).bar().children.length, 8);
+});
+
+test('key bar buttons send their sequences', () => {
+    const page = loadPage({ touch: true });
+    ['Escape', 'Tab', 'Shift+Tab', 'Up'].forEach(page.tap);
+    assert.deepStrictEqual(page.inputs.map((i) => i.data), ['\x1b', '\t', '\x1b[Z', '\x1b[A']);
+});
+
+test('Ctrl applies to the next typed character only', () => {
+    const page = loadPage({ touch: true });
+    page.tap('Control');
+    page.win.term.input('c', true);
+    page.win.term.input('c', true);
+    assert.deepStrictEqual(page.inputs.map((i) => i.data), ['\x03', 'c']);
+});
+
+test('tapping Ctrl again cancels it', () => {
+    const page = loadPage({ touch: true });
+    page.tap('Control');
+    page.tap('Control');
+    page.win.term.input('c', true);
+    assert.deepStrictEqual(page.inputs.map((i) => i.data), ['c']);
+});
+
+test('the bar and terminal move above an on-screen keyboard', () => {
+    const page = loadPage({ touch: true });
+    assert.strictEqual(page.bar().style.top, '556px');
+    const before = page.resizes();
+    page.viewport(50, 300);
+    assert.strictEqual(page.bar().style.top, '306px');
+    assert.strictEqual(page.win.document.body.style.marginTop, '50px');
+    assert.strictEqual(page.win.document.body.style.height, '256px');
+    assert.strictEqual(page.resizes(), before + 1);
 });
