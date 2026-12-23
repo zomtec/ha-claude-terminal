@@ -23,7 +23,6 @@ This add-on runs Anthropic's [Claude Code](https://docs.anthropic.com/en/docs/cl
 - **Remote Control**: an optional server mode keeps `claude remote-control` running, so you can start sessions from the Claude app
 - **Persistent auth**: log in once via OAuth; credentials survive restarts and updates
 - **Home Assistant MCP**: bundled [ha-mcp](https://github.com/homeassistant-ai/ha-mcp) server for natural-language control of your instance
-- **HA Smart Context**: Claude automatically knows your HA version, entities, and add-ons
 - **Broad file access**: `/config`, `/addon_configs`, and `/share` are mounted
 - **Persistent packages**: `persist-install` keeps your extra apk/pip tools across restarts
 - **Multi-architecture**: amd64 and aarch64 (prebuilt images pulled from GHCR)
@@ -44,14 +43,15 @@ Works out of the box. All options:
 |--------|---------|-------------|
 | `auto_launch_claude` | `true` | Start Claude on terminal open; `false` gives you a shell |
 | `claude_auto_update` | `true` | Keep Claude Code updated automatically |
+| `working_directory` | `""` | Directory the session starts in (empty: `/config`) |
+| `claude_code_oauth_token` | `""` | Long-lived token from `claude setup-token` instead of the browser login |
 | `dangerously_skip_permissions` | `false` | Skip Claude's confirmation prompts (see security note in [DOCS](DOCS.md)) |
 | `remote_control_mode` | `off` | Remote Control: `off`, `interactive` or `server` |
 | `remote_control_name` | `"Home Assistant"` | Server name (`server` mode only) |
 | `remote_control_spawn` | `same-dir` | How the server creates sessions (`server` mode only) |
 | `claude_extra_args` | `""` | Extra flags for every Claude launch |
-| `ha_smart_context` | `true` | Generate HA context file for Claude |
 | `enable_ha_mcp` | `true` | Home Assistant MCP server integration |
-| `ha_mcp_version` | `"9.5.0"` | ha-mcp release to run |
+| `ha_mcp_version` | `""` | ha-mcp release to run (empty: the tested one) |
 | `ha_mcp_settings_ui` | `false` | Start the ha-mcp settings web UI (needs a host port for `9583/tcp`) |
 | `persistent_apk_packages` | `[]` | APK packages to install on startup |
 | `persistent_pip_packages` | `[]` | pip packages to install on startup |

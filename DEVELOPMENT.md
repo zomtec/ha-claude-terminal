@@ -5,12 +5,15 @@
 GitHub runs these on every pull request that changes the add-on. Locally:
 
 ```bash
-shellcheck -S warning -s bash -e SC1008 -e SC1091 claude-terminal/run.sh claude-terminal/scripts/*.sh
+shellcheck -S warning -s bash -e SC1008 -e SC1091 claude-terminal/run.sh claude-terminal/scripts/*.sh tests/*.sh
 hadolint claude-terminal/Dockerfile
 node --test tests/*.test.js
+
+docker build -t local/claude-terminal ./claude-terminal
+tests/boot-test.sh local/claude-terminal
 ```
 
-GitHub also builds and starts the images for amd64 and aarch64, and scans for
+GitHub builds and boot-tests the images for amd64 and aarch64, and scans for
 known vulnerabilities.
 
 ## Testing on Home Assistant
@@ -43,11 +46,12 @@ Merging to `main` publishes nothing unless it changes the version.
 
 1. Set `version` in `claude-terminal/config.yaml`.
 2. Add a `## x.y.z` section at the top of `claude-terminal/CHANGELOG.md`.
-3. Merge to `main`. `release.yml` builds and publishes both images, then
-   creates the tag `vx.y.z` and the GitHub release.
+3. Merge to `main`. `release.yml` builds, boot-tests and publishes both images,
+   then creates the tag `vx.y.z` and the GitHub release.
 
 After the very first release, check on GitHub that both container packages are
 **public**; otherwise Home Assistant cannot pull the images.
 
-To rebuild the images of the current version, for example after a security fix
-in the base image, run the **Release** workflow by hand from the Actions tab.
+A security fix in the base image needs a new patch version: Home Assistant
+updates existing installs only when the version changes. Running the **Release**
+workflow by hand (from `main`) rebuilds the current version for new installs.

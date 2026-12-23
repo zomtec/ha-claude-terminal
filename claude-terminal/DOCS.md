@@ -21,7 +21,7 @@ Your credentials are stored under `/data` and persist across restarts and add-on
 | Option | Default | Description |
 |--------|---------|-------------|
 | `auto_launch_claude` | `true` | Start Claude immediately when the terminal opens. Set to `false` to get a shell instead (run `claude` yourself). |
-| `claude_auto_update` | `true` | Keep Claude Code current: installs the official native build into `/data` and updates it in the background on each startup. A running `claude remote-control` server is also updated, once its sessions have been idle for 30 minutes. |
+| `claude_auto_update` | `true` | Keep Claude Code current: installs the official native build into `/data` and updates it in the background on each startup. In `server` mode a running server is also updated, once its sessions have been idle for 30 minutes. |
 | `working_directory` | `""` | Directory the terminal session starts in (default `/config`), e.g. `/config/ai_repo`. Claude asks its one-time folder-trust question on first use of a new directory. A non-existent path falls back to `/config` with a warning. |
 | `claude_code_oauth_token` | `""` | Long-lived token from `claude setup-token`, for non-interactive authentication — useful when the OAuth browser flow is impractical. Note: token auth cannot establish [Remote Control](https://code.claude.com/docs/en/remote-control) sessions; use the normal login for that. Stored in the add-on configuration (masked in the UI, but included in HA backups like all add-on options). |
 | `dangerously_skip_permissions` | `false` | Launch Claude with `--dangerously-skip-permissions` (no confirmation prompts). **Read the security note below.** |
@@ -29,12 +29,11 @@ Your credentials are stored under `/data` and persist across restarts and add-on
 | `remote_control_name` | `"Home Assistant"` | Name of the server in the Claude app and at claude.ai/code (`server` mode only). |
 | `remote_control_spawn` | `same-dir` | How the server creates sessions (`server` mode only): `same-dir` (shared directory), `worktree` (one git worktree per session) or `session` (a single session). |
 | `claude_extra_args` | `""` | Extra flags appended to every Claude launch, e.g. `--model claude-sonnet-5`. Parsed like a shell command line, so quoting works: `--append-system-prompt 'be terse'` arrives as one argument. |
-| `ha_smart_context` | `true` | Generate a CLAUDE.md with your HA system info so Claude knows your setup. |
 | `enable_ha_mcp` | `true` | Register the [ha-mcp](https://github.com/homeassistant-ai/ha-mcp) MCP server so Claude can control Home Assistant directly. Off removes it and its downloads. |
-| `ha_mcp_version` | `"9.5.0"` | ha-mcp release to run. 9.4.0 and later need Home Assistant 2026.12. |
+| `ha_mcp_version` | `""` | ha-mcp release to run, e.g. `9.5.0`. Empty runs the one tested with this add-on version, which needs Home Assistant 2026.12. |
 | `ha_mcp_settings_ui` | `false` | Start the ha-mcp settings web UI. To open it, also set a host port for `9583/tcp` under Network; the link is in the add-on log. Some settings there have no effect in this add-on, among them read-only mode, tool search and automatic backups. |
-| `persistent_apk_packages` | `[]` | APK packages reinstalled on every startup. |
-| `persistent_pip_packages` | `[]` | Python packages reinstalled on every startup. |
+| `persistent_apk_packages` | `[]` | APK packages reinstalled in the background on every startup. |
+| `persistent_pip_packages` | `[]` | Python packages reinstalled in the background on every startup. |
 
 ## Usage
 
@@ -49,7 +48,6 @@ claude -r       # pick a past conversation to resume
 claude-doctor   # diagnose network, auth, and environment issues
 claude-login-url   # save the OAuth login URL to /config (see Troubleshooting)
 persist-install apk htop   # install packages that survive restarts
-ha-context      # refresh the Home Assistant context file
 ```
 
 ### Terminal tips
@@ -84,11 +82,9 @@ Disable it with `enable_ha_mcp: false` if you don't want Claude to have this acc
 
 **`dangerously_skip_permissions` removes the last human checkpoint.** With it enabled, a misunderstanding — or a prompt injection in any file or web page Claude reads — can modify your HA configuration or actuate devices without asking you first. Leave it off unless you understand and accept that trade-off. A warning banner is printed in the add-on log whenever it is active.
 
-**Any Home Assistant user can reach the terminal, not just administrators.** `panel_admin: true` hides the sidebar entry from non-admins, but it does not restrict the ingress URL behind it — that is how ingress works in Home Assistant generally, not something this add-on can switch off. Core's ingress view is declared `requires_auth = False` and is gated only by an ingress session cookie, and Core deliberately allows any signed-in user to mint that cookie and to read an add-on's `ingress_url` (see [core#60120](https://github.com/home-assistant/core/pull/60120)). For most add-ons that is harmless; here it means a non-admin account is one URL away from a root shell in this container — which can write anywhere in `/config`, `/addon_configs` and `/share`, and drive the Supervisor API. Treat every account on your instance as trusted while this add-on is installed, and stop or uninstall it if you hand out limited accounts.
+**Only administrators should reach the terminal.** Home Assistant refuses the terminal to users without administrator rights. Older versions of the Supervisor only hide the sidebar entry, so keep Home Assistant up to date if you have accounts for others. Other add-ons can't open the terminal.
 
-**The terminal answers only to Home Assistant's ingress proxy.** All add-ons share one internal Docker network, so the terminal process itself (ttyd, which has no login of its own) listens on loopback only, and a small nginx in front of it accepts connections from the Supervisor's ingress address (`172.30.32.2`) and refuses everything else. Other add-ons on your system can't open a shell here.
-
-**Publishing port 7681 exposes an unauthenticated root shell.** The port is closed by default and ingress does not need it. If you map it to your host anyway, the add-on opens the terminal to every client (and logs a warning at startup): anyone who can reach that port on your network, and any other add-on, gets the same shell with no Home Assistant account involved at all. Leave it unset unless the port is firewalled off and you accept that.
+**Publishing port 7681 exposes a root shell without a login.** The port is closed by default and not needed. If you set a host port anyway, anyone on your network and any other add-on can open the terminal. Leave it unset unless a firewall protects it.
 
 ## Troubleshooting
 
@@ -97,7 +93,7 @@ Disable it with `enable_ha_mcp: false` if you don't want Claude to have this acc
 - **Claude exits immediately or behaves oddly**: restart the add-on so the background auto-updater can fetch the latest Claude Code; check the add-on log for update messages.
 - **Diagnostics**: run `claude-doctor` in the terminal for connectivity, memory, and environment checks.
 - **Authentication problems**: run `/logout` inside Claude, then `/login` again.
-- **Old backups too large?** Versions before 2.3.0 accumulated an npm cache in the add-on's data directory (up to several GB). 2.3.0 removes it automatically on first boot — take a fresh backup after upgrading. Caches and the self-updating Claude Code binary are also left out of backups; after a restore the add-on runs its bundled Claude Code and reinstalls the current one in the background.
+- **After restoring a backup**: caches and the self-updating Claude Code are left out of backups. The add-on runs its bundled Claude Code and reinstalls the current one in the background.
 
 ## Credits
 

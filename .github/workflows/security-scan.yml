@@ -12,6 +12,7 @@ on:
     - cron: "23 7 * * 1"
 
 permissions:
+  contents: read
   security-events: write
 
 jobs:
@@ -19,21 +20,22 @@ jobs:
     name: Container vulnerability scan
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
-
-      - name: Build image for scanning
-        uses: docker/build-push-action@v7
-        with:
-          context: ./claude-terminal
-          push: false
-          load: true
-          tags: scan/claude-terminal:latest
+      # A pull request scans what it would build, the weekly run what users have
+      - name: Get the image
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
+            image=$(yq -r '.image' claude-terminal/config.yaml)
+            image="${image/\{arch\}/amd64}:$(yq -r '.version' claude-terminal/config.yaml)"
+            docker pull --quiet "$image"
+            docker tag "$image" scan/claude-terminal:latest
+          else
+            docker build --pull -t scan/claude-terminal:latest ./claude-terminal
+          fi
 
       - name: Run Trivy vulnerability scanner
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: scan/claude-terminal:latest
           format: table
@@ -55,7 +57,7 @@ jobs:
           fi
 
       - name: Run Trivy (SARIF for Security tab)
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: scan/claude-terminal:latest
           format: sarif
@@ -63,7 +65,7 @@ jobs:
           severity: HIGH,CRITICAL
 
       - name: Upload SARIF to GitHub Security
-        uses: github/codeql-action/upload-sarif@v4
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         if: always()
         with:
           sarif_file: trivy-results.sarif

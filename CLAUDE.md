@@ -18,10 +18,13 @@ podman run -p 7681:7681 -v $(pwd)/config:/config local/claude-terminal
 
 # Lint
 hadolint ./claude-terminal/Dockerfile
-shellcheck -s bash -e SC1008 -e SC1091 claude-terminal/run.sh claude-terminal/scripts/*.sh
+shellcheck -s bash -e SC1008 -e SC1091 claude-terminal/run.sh claude-terminal/scripts/*.sh tests/*.sh
 
-# Unit tests (browser page script)
+# Unit tests (browser page script, login URL)
 node --test tests/*.test.js
+
+# Boot test of a built image
+tests/boot-test.sh local/claude-terminal
 
 # Test endpoint
 curl -X GET http://localhost:7681/
@@ -35,22 +38,24 @@ curl -X GET http://localhost:7681/
 - **requirements.txt** - Pinned uv version, kept separate so Dependabot can update it
 - **Images** (amd64, aarch64) are prebuilt on GHCR and pulled by the Supervisor. **They are built only when a merge to main bumps `version` in config.yaml** (release.yml publishes, then tags `v<version>`) — any other merge ships nothing to users. Static labels live in the Dockerfile, version and architecture labels in release.yml
 - **run.sh** - Startup script: environment/persistence setup, background Claude auto-update, ttyd launch
-- **scripts/** - Support scripts copied to `/opt/scripts/` (welcome banner, health check, HA context, MCP setup, persist-install, Remote Control server loop, ha-mcp wait, tmux config, nginx configs, and `ttyd-extras.js` + `build-ttyd-index.sh` for the browser page)
+- **scripts/** - Support scripts copied to `/opt/scripts/` (welcome banner, health check, login URL, MCP setup, persist-install, Remote Control server loop, ha-mcp wait, tmux config, nginx configs, and `ttyd-extras.js` + `build-ttyd-index.sh` for the browser page)
 
 ### Container Execution Flow
-1. `init_environment` — point HOME/XDG at `/data` (persistent), prepend `/data/home/.local/bin` to PATH, clean legacy npm cache, migrate old credentials
-2. `setup_commands` — install `welcome`, `persist-install`, `ha-context`, `claude-doctor` into `/usr/local/bin`
-3. `update_claude` — background install/update of the native Claude Code build into `/data` (skipped when `claude_auto_update: false`)
-4. `install_persistent_packages` — user-configured apk/pip packages
-5. `generate_ha_context` — background CLAUDE.md generation via Supervisor API
-6. `setup_ha_mcp` — run one ha-mcp HTTP server on `127.0.0.1:9584` in the background and register it with `claude mcp add`
+1. `init_environment` — point HOME/XDG at `/data` (persistent), prepend `/data/home/.local/bin` to PATH, prune old Claude Code versions and the uv cache
+2. `setup_commands` — link `welcome`, `persist-install`, `claude-doctor`, `claude-login-url`, `login-url-watcher` into `/usr/local/bin`
+3. `update_claude` — background install/update of the native Claude Code build into `/data` (skipped when `claude_auto_update: false`); `start_version_pruner` and `start_server_updater` (server mode: stops an idle server so it restarts on a new version) run alongside
+4. `install_persistent_packages` — user-configured apk/pip packages, in the background
+5. `start_login_url_watcher` — posts Claude's login URL as a Home Assistant notification
+6. `setup_ha_mcp` — run one ha-mcp HTTP server on `127.0.0.1:9584` in the background and register it with `claude mcp add --scope user`
 7. `start_ingress_proxy` — nginx on 7681 in front of ttyd, admitting only the Supervisor's ingress proxy (172.30.32.2) and loopback
-8. `start_web_terminal` — `exec ttyd` on `127.0.0.1:7682` running `tmux new-session -A -s claude 'claude [flags]'` (`remote-control-server.sh` with `remote_control_mode: server`, a plain shell when `auto_launch_claude: false`); `start_server_updater` moves an idle server to a new Claude Code version
+8. `start_web_terminal` — start the tmux session, then `exec ttyd` on `127.0.0.1:7682` running `tmux new-session -A -s claude 'claude [flags]'` (`remote-control-server.sh` with `remote_control_mode: server`, a plain shell when `auto_launch_claude: false`); in server mode `start_session_keeper` brings the session back if it ends
 
 ### Key Design Rules
 - **Issue numbers up to 2.7.0** (`#146` etc.) refer to `heytcass/home-assistant-addons`.
-- **Nothing on the boot path may hit the network or block on input.** Network work (updates, context generation) is backgrounded; packages ship in the image.
-- **Only the ingress proxy may reach the terminal.** All add-ons share the hassio Docker network and ttyd has no auth, so ttyd stays on loopback and nginx (`scripts/nginx.conf`) admits only 172.30.32.2. Two deliberate exceptions open the gate to any client: the user published 7681/tcp on the host (documented trade-off, logged as a warning), or there is no Supervisor at all (no `SUPERVISOR_TOKEN`: local podman runs, CI). If the Supervisor port lookup fails, the gate stays closed. Never bind ttyd to a routable address.
+- **Nothing on the boot path may hit the network or block on input.** Network work (updates, extra packages) is backgrounded; the image's own packages are baked in.
+- **Options come from `/data/options.json`** through `option <name> [default]` in run.sh, never from `bashio::config`: that asks the Supervisor API, and a failed read looks like an option turned off. The Supervisor writes the file before every start.
+- **Never address the tmux session's active window** (`-t claude`) from a background script: the user may have opened a second one.
+- **Only the ingress proxy may reach the terminal.** All add-ons share the hassio Docker network and ttyd has no auth, so ttyd stays on loopback and nginx (`scripts/nginx.conf`) admits only 172.30.32.2. Two deliberate exceptions open the gate to any client: the user published 7681/tcp on the host (documented trade-off, logged as a warning), or there is no Supervisor at all (no `SUPERVISOR_TOKEN`: local podman runs, CI). If the Supervisor port lookup fails, the gate stays closed. With the gate open, nginx refuses browsers whose `Origin` is another page. Never bind ttyd to a routable address.
 - **ha-mcp stays on loopback.** `scripts/nginx-ha-mcp.conf` (port 9583, closed by default) forwards only its settings page, never the MCP endpoint. Its secret path must not reach the log except in the settings link.
 - **Everything persistent lives in `/data`** (HOME is `/data/home`). The container filesystem is recreated on every restart.
 - **Two Claude copies exist**: the native musl binary baked into the image at `/usr/local/bin/claude` (fallback, frozen at build time, fetched straight from the npm registry) and the native install in `/data/home/.local/bin` (persists, self-updates, wins via PATH).
@@ -64,7 +69,7 @@ curl -X GET http://localhost:7681/
 # Build test version
 podman build -t local/claude-terminal:test ./claude-terminal
 
-# Run test container (options.json lives in /data inside a real add-on)
+# Run test container
 mkdir -p /tmp/test-data
 echo '{"auto_launch_claude": false}' > /tmp/test-data/options.json
 podman run -d --name test-claude-dev -p 7681:7681 \
@@ -81,7 +86,7 @@ podman exec test-claude-dev chmod +x /opt/scripts/welcome.sh
 podman stop test-claude-dev && podman rm test-claude-dev
 ```
 
-Note: `bashio::config` in the current base image fetches options from the Supervisor API, not `/data/options.json`. Outside a real Supervisor every read logs a bashio `ERROR: Failed to get addon config from Supervisor API` and returns empty, so run.sh's own defaults apply (shell mode, no auto-update) regardless of options.json. The bashio in the 3.24 base makes such a read *fail* rather than return empty, so every assignment-form read in run.sh carries a fallback (`x=$(bashio::config ...) || x=""`); without it, `set -e` ends startup at the first option read whenever the Supervisor API is unreachable. To exercise options for real, install a test branch on an HA box (see DEVELOPMENT.md).
+Without a Supervisor, `bashio::app.*` calls log `ERROR` lines of their own; they are harmless.
 
 ### Production Testing
 - **Local Testing**: Run the container (see above) and open localhost:7681
@@ -89,11 +94,11 @@ Note: `bashio::config` in the current base image fetches options from the Superv
 - **Diagnostics**: Run `claude-doctor` inside the terminal for environment/network checks
 
 ### File Conventions
-- **Shell Scripts**: `#!/usr/bin/with-contenv bashio` for boot-path scripts; plain `#!/bin/bash` for scripts that run inside the user's terminal (no bashio there)
+- **Shell Scripts**: `#!/usr/bin/with-contenv bashio` for boot-path scripts; plain `#!/bin/bash` for scripts that run inside the user's terminal (with-contenv resets PATH and HOME)
 - **Indentation**: 2 spaces for YAML, 4 spaces for shell scripts
 - **Error Handling**: Use `bashio::log.error` for error reporting; never let a non-essential step kill startup
 - **Permissions**: Credential files must have 600 permissions
-- **CI**: shellcheck (warning severity), hadolint (error threshold), and a boot smoke test (run.sh must bring ttyd up within 60s with no Supervisor present and log no ERROR beyond bashio's own Supervisor-API ones) run on PRs; keep all clean
+- **CI**: shellcheck (warning severity), hadolint (error threshold), and `tests/boot-test.sh` (shell mode, closed gate, Remote Control server mode; no ERROR beyond bashio's own Supervisor-API ones) run on PRs, the boot test also before every release push; keep all clean. Actions are pinned to commit ids; Dependabot updates them
 - **Releasing**: test on a real HA box first (test branch, see DEVELOPMENT.md), then merge one commit that bumps `version` in config.yaml plus a CHANGELOG entry; release.yml builds, tags `v<version>` and publishes. See DEVELOPMENT.md → Releasing
 
 ### Key Environment Variables (set by run.sh / Dockerfile)

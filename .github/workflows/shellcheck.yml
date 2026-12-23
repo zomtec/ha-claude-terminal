@@ -4,25 +4,20 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - "claude-terminal/**/*.sh"
-      - "claude-terminal/run.sh"
+      - "**/*.sh"
       - ".github/workflows/shellcheck.yml"
+
+permissions:
+  contents: read
 
 jobs:
   shellcheck:
     name: Lint shell scripts
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Run ShellCheck
-        uses: ludeeus/action-shellcheck@2.0.0
-        with:
-          scandir: claude-terminal
-          severity: warning
-          # SC1008: unsupported shebang (#!/usr/bin/with-contenv bashio is valid for HA add-ons)
-          # SC1091: sourced files not available in CI (bashio, HA runtime scripts)
-          additional_files: run.sh
-          ignore_names: tmux.conf
-        env:
-          SHELLCHECK_OPTS: "-s bash -e SC1008 -e SC1091"
+      # SC1008: with-contenv shebang; SC1091: sourced files not available here
+      - run: >-
+          shellcheck -S warning -s bash -e SC1008 -e SC1091
+          claude-terminal/run.sh claude-terminal/scripts/*.sh tests/*.sh
