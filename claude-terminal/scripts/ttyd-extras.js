@@ -218,16 +218,41 @@
         ctrlButton.style.color = on ? '#1a1b26' : '#c0caf5';
     }
 
-    // The prompt covers plain HTTP and refused access: iOS can paste into it
-    function pasteClipboard() {
-        function send(text) { if (text) win.term.paste(text); }
-        function ask() { send(win.prompt('Paste the text here:')); }
-        var clipboard = win.navigator.clipboard;
-        if (!win.isSecureContext || !clipboard || typeof clipboard.readText !== 'function') {
-            ask();
-            return;
+    function sendPaste(text) {
+        if (text) win.term.paste(text);
+    }
+
+    function pasteBlocked() {
+        notify('The browser did not allow the paste.', false);
+    }
+
+    // For plain HTTP, where the async Clipboard API is missing. Safari allows
+    // this on a tap; the paste event it fires carries the text.
+    function pasteWithExecCommand() {
+        var done = false;
+        function onPaste(event) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            done = true;
+            sendPaste(event.clipboardData.getData('text/plain'));
         }
-        clipboard.readText().then(send, ask);
+        doc.addEventListener('paste', onPaste, true);
+        try {
+            doc.execCommand('paste');
+        } catch (e) {
+            // Treated as not pasted
+        }
+        doc.removeEventListener('paste', onPaste, true);
+        if (!done) pasteBlocked();
+    }
+
+    function pasteClipboard() {
+        var clipboard = win.navigator.clipboard;
+        if (win.isSecureContext && clipboard && typeof clipboard.readText === 'function') {
+            clipboard.readText().then(sendPaste, pasteBlocked);
+        } else {
+            pasteWithExecCommand();
+        }
     }
 
     function pressKey(key) {
