@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.1.0
+
+- Phones and tablets get a key bar below the terminal: Esc, Tab, Ctrl, the arrow keys and Paste. While Claude shows its login URL, a button opens it. Nothing changes on computers.
+- Fix the link in the "Claude Code login" notification after `claude auth login`; it ended in "Paste".
+
 ## 3.0.1
 
 - uv 0.14.0 (was 0.11.28). ha-mcp's packages are downloaded once more on the first start.

@@ -61,6 +61,8 @@ ha-context      # refresh the Home Assistant context file
 - **Pasting**: use `Ctrl+Shift+V` (or right-click, depending on browser).
 - **New line without sending**: `Shift+Enter` inserts a line break in Claude's prompt (the terminal sends `\` + Enter for it, which Claude Code treats as a newline). `/terminal-setup` isn't needed and can't configure this browser terminal.
 
+- **Phones and tablets**: a key bar below the terminal has Esc, Tab, Ctrl, the arrow keys and **Paste**, e.g. for the login code. iPhones and iPads ask you to confirm with a small **Paste** bubble. Tap **Ctrl**, then type the letter, e.g. `C` to interrupt. Tap **Ctrl** again to cancel it. While Claude shows its login URL, **Open login page** opens it.
+
 ### File access
 
 The terminal starts in `/config` (your Home Assistant configuration). Also mounted:

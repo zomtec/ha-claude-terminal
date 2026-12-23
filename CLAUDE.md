@@ -54,7 +54,7 @@ curl -X GET http://localhost:7681/
 - **ha-mcp stays on loopback.** `scripts/nginx-ha-mcp.conf` (port 9583, closed by default) forwards only its settings page, never the MCP endpoint. Its secret path must not reach the log except in the settings link.
 - **Everything persistent lives in `/data`** (HOME is `/data/home`). The container filesystem is recreated on every restart.
 - **Two Claude copies exist**: the native musl binary baked into the image at `/usr/local/bin/claude` (fallback, frozen at build time, fetched straight from the npm registry) and the native install in `/data/home/.local/bin` (persists, self-updates, wins via PATH).
-- **ttyd's own page, plus one script.** Browser-side code lives in `scripts/ttyd-extras.js` (OSC 52 clipboard), which `build-ttyd-index.sh` injects into ttyd's built-in page at image build; run.sh serves it with `ttyd --index`. Change nothing else in that page, and never put a Node/Express wrapper in front of ttyd. Its unit tests are in `tests/`.
+- **ttyd's own page, plus one script.** Browser-side code lives in `scripts/ttyd-extras.js` (OSC 52 clipboard, Shift+Enter, key bar and login link on touch devices), which `build-ttyd-index.sh` injects into ttyd's built-in page at image build; run.sh serves it with `ttyd --index`. The key bar and login link only stand in for what touch devices can't do in the terminal; add no other UI. Change nothing else in that page, and never put a Node/Express wrapper in front of ttyd. Its unit tests are in `tests/`.
 - **No custom session UI.** tmux `new-session -A` handles reconnects; Claude Code's own `-c`/`-r` handle continue/resume.
 
 ## Development Notes
