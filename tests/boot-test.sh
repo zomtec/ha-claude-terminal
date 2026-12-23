@@ -3,7 +3,8 @@
 # Usage: tests/boot-test.sh <image>
 #
 # There is no Supervisor here: options come from the options.json each test
-# writes. bashio logs API errors of its own; any other ERROR is ours.
+# writes. bashio and ha-mcp log that they can't reach it; any other ERROR is
+# ours.
 
 set -euo pipefail
 
@@ -44,7 +45,8 @@ finish() {
     ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$name")
     [ "$(status "http://$ip:7682/")" = 000 ] || fail "ttyd answers on $ip:7682; it must listen on loopback only"
     if docker logs "$name" 2>&1 | grep 'ERROR' \
-        | grep -v -e 'Supervisor API' -e 'Something went wrong contacting the API'; then
+        | grep -v -e 'Supervisor API' -e 'Something went wrong contacting the API' \
+            -e 'websocket_client ERROR: WebSocket connection failed'; then
         fail "startup logged an ERROR"
     fi
     docker rm -f "$name" >/dev/null
