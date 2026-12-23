@@ -7,9 +7,6 @@ updates:
     groups:
       actions:
         patterns: ["*"]
-    ignore:
-      # Later versions replace this action with new ones; needs a manual change
-      - dependency-name: home-assistant/builder
 
   # Base image in the Dockerfile
   - package-ecosystem: docker
