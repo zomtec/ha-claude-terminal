@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.1
+
+- uv 0.14.0 (was 0.11.28). ha-mcp's packages are downloaded once more on the first start.
+- Fix deprecation warnings in the add-on and Supervisor logs. `/config` and `/addon_configs` stay where they are.
+- Images are built with standard Docker actions; the Home Assistant builder is discontinued.
+
 ## 3.0.0
 
 First release of this fork of [heytcass/home-assistant-addons](https://github.com/heytcass/home-assistant-addons), based on its 2.7.0. Home Assistant treats it as a new add-on: log in again and set your options.

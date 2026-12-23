@@ -1,5 +1,15 @@
 FROM ghcr.io/home-assistant/base:3.24
 
+LABEL \
+    io.hass.type="app" \
+    io.hass.name="Claude Terminal" \
+    io.hass.description="Terminal interface for Claude Code CLI" \
+    io.hass.url="https://github.com/zomtec/ha-claude-terminal" \
+    org.opencontainers.image.title="Home Assistant Add-on: Claude Terminal" \
+    org.opencontainers.image.description="Terminal interface for Anthropic's Claude Code CLI" \
+    org.opencontainers.image.source="https://github.com/zomtec/ha-claude-terminal" \
+    org.opencontainers.image.licenses="MIT"
+
 # All runtime packages are baked into the image so startup never depends on
 # the network (ttyd/tmux/jq were previously apk-installed on every boot).
 # apk upgrade first: the base image's own packages are only as fresh as its
@@ -49,8 +59,7 @@ SHELL ["/bin/ash", "-o", "pipefail", "-c"]
 # in /data that takes precedence and keeps itself current.
 # Fetched as the native musl binary straight from the npm registry rather
 # than via `npm install -g`: the npm package is now only a wrapper that
-# installs this same binary, and running npm/Node during aarch64 cross-builds
-# (QEMU on CI runners) crashes V8 with SIGILL. curl+tar emulate fine.
+# installs this same binary.
 RUN case "$(apk --print-arch)" in \
         x86_64)  claude_pkg="linux-x64-musl" ;; \
         aarch64) claude_pkg="linux-arm64-musl" ;; \
