@@ -65,7 +65,7 @@ ha_mcp_unregister() {
         # Up to 3.1.0: only for /config, and it would win over the user scope
         timeout 30 claude mcp remove --scope local home-assistant >/dev/null 2>&1 || true
     fi
-    if [ "$1" != "local" ] && jq -e '.mcpServers["home-assistant"]' "$file" >/dev/null 2>&1; then
+    if [ "${1:-}" != "local" ] && jq -e '.mcpServers["home-assistant"]' "$file" >/dev/null 2>&1; then
         timeout 30 claude mcp remove --scope user home-assistant >/dev/null 2>&1 || true
     fi
 }
