@@ -10,8 +10,8 @@ hadolint claude-terminal/Dockerfile
 node --test tests/*.test.js
 ```
 
-GitHub also builds the image for amd64 and aarch64, starts the amd64 one and
-scans it for known vulnerabilities.
+GitHub also builds and starts the images for amd64 and aarch64, and scans for
+known vulnerabilities.
 
 ## Testing on Home Assistant
 

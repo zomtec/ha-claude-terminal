@@ -78,16 +78,18 @@ jobs:
     # workflow_dispatch rebuilds images without releasing
     if: needs.version.outputs.release == 'true' || github.event_name == 'workflow_dispatch'
     needs: version
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
       packages: write
     strategy:
       fail-fast: false
       matrix:
-        # armv7 is not supported by current HA builder releases (32-bit ARM
-        # was dropped upstream)
-        arch: [aarch64, amd64]
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v7
 
@@ -98,21 +100,26 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # --no-cache: the builder otherwise pulls the published :latest image
-      # as --cache-from. A release with an unchanged Dockerfile would then
-      # reuse every layer: the apk layer (no Alpine security fixes picked up)
-      # and the bundled Claude Code layer, whose "latest" version is resolved
-      # inside a RUN and so never invalidates the cache on its own.
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      # No cache: every release picks up current Alpine packages and the latest
+      # Claude Code.
       - name: Build and push add-on image
-        uses: home-assistant/builder@2026.02.1
+        uses: docker/build-push-action@v7
         with:
-          args: |
-            --${{ matrix.arch }} \
-            --target /data/claude-terminal \
-            --image "${{ matrix.arch }}-addon-claude-terminal" \
-            --docker-hub "ghcr.io/${{ github.repository_owner }}" \
-            --no-cache \
-            --addon
+          context: ./claude-terminal
+          push: true
+          no-cache: true
+          pull: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/${{ matrix.arch }}-addon-claude-terminal:${{ needs.version.outputs.version }}
+            ghcr.io/${{ github.repository_owner }}/${{ matrix.arch }}-addon-claude-terminal:latest
+          labels: |
+            io.hass.arch=${{ matrix.arch }}
+            io.hass.version=${{ needs.version.outputs.version }}
+            org.opencontainers.image.version=${{ needs.version.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
 
   release:
     name: Create GitHub Release

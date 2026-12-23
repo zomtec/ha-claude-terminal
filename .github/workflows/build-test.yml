@@ -33,19 +33,17 @@ jobs:
 
   build:
     name: Build (${{ matrix.arch }})
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - arch: amd64
+            runner: ubuntu-latest
           - arch: aarch64
+            runner: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v7
-
-      - name: Set up QEMU
-        if: matrix.arch != 'amd64'
-        uses: docker/setup-qemu-action@v4
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -55,22 +53,18 @@ jobs:
         with:
           context: ./claude-terminal
           push: false
-          # --load only works for native arch; cross-arch just verifies build succeeds
-          load: ${{ matrix.arch == 'amd64' }}
-          platforms: ${{ matrix.arch == 'amd64' && 'linux/amd64' || 'linux/arm64' }}
-          tags: test/claude-terminal:${{ matrix.arch }}
+          load: true
+          tags: test/claude-terminal:ci
 
       - name: Smoke test — image is runnable
-        if: matrix.arch == 'amd64'
         run: |
           docker run --rm --entrypoint /bin/bash \
-            test/claude-terminal:amd64 -c "echo 'Image runs OK'"
+            test/claude-terminal:ci -c "echo 'Image runs OK'"
 
       - name: Smoke test — scripts are executable
-        if: matrix.arch == 'amd64'
         run: |
           docker run --rm --entrypoint /bin/bash \
-            test/claude-terminal:amd64 -c '
+            test/claude-terminal:ci -c '
               for script in \
                 /run.sh \
                 /opt/scripts/setup-ha-mcp.sh \
@@ -87,7 +81,6 @@ jobs:
             '
 
       - name: Smoke test — add-on boots and serves the terminal
-        if: matrix.arch == 'amd64'
         # Runs the real entrypoint with no Supervisor. bashio in this base
         # image fetches options from the Supervisor API (not /data/options.json),
         # so every bashio::config call logs its own "Failed to get addon config
@@ -106,7 +99,7 @@ jobs:
             local mode=$1 expect_outside=$2; shift 2
             docker run -d --name boot-test -p 7681:7681 "$@" \
               -v "$(mktemp -d):/data" -v "$(mktemp -d):/config" \
-              test/claude-terminal:amd64 >/dev/null
+              test/claude-terminal:ci >/dev/null
 
             local ok=0
             for _ in $(seq 1 30); do
@@ -154,10 +147,9 @@ jobs:
           boot_test closed 403 -e SUPERVISOR_TOKEN=ci-no-supervisor
 
       - name: Smoke test — key binaries available
-        if: matrix.arch == 'amd64'
         run: |
           docker run --rm --entrypoint /bin/bash \
-            test/claude-terminal:amd64 -c '
+            test/claude-terminal:ci -c '
               for bin in node npm claude git tmux ttyd nginx jq curl uv; do
                 if ! which "$bin" > /dev/null 2>&1; then
                   echo "FAIL: $bin not found"
@@ -168,12 +160,11 @@ jobs:
             '
 
       - name: Smoke test — patched terminal page
-        if: matrix.arch == 'amd64'
         # build-ttyd-index.sh ran at build time; run.sh serves this file with
         # ttyd --index. Check the clipboard script went in exactly once.
         run: |
           docker run --rm --entrypoint /bin/bash \
-            test/claude-terminal:amd64 -c '
+            test/claude-terminal:ci -c '
               page=/opt/ttyd/index.html
               [ -s "$page" ] || { echo "FAIL: $page missing"; exit 1; }
               [ "$(grep -c "win.ClaudeTerminal = api" "$page")" = 1 ] \

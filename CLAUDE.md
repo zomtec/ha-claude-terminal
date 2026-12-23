@@ -33,7 +33,7 @@ curl -X GET http://localhost:7681/
 - **config.yaml** - Home Assistant add-on configuration (options schema, ingress, volume maps)
 - **Dockerfile** - Alpine-based image; all runtime packages (ttyd, tmux, nodejs, uv, ...) are baked in so startup never depends on the network
 - **requirements.txt** - Pinned uv version, kept separate so Dependabot can update it
-- **build.yaml** - Multi-architecture build configuration (amd64, aarch64); images are prebuilt on GHCR and pulled by the Supervisor. **Images are built only when a merge to main bumps `version` in config.yaml** (release.yml tags `v<version>` and publishes) — any other merge ships nothing to users
+- **Images** (amd64, aarch64) are prebuilt on GHCR and pulled by the Supervisor. **They are built only when a merge to main bumps `version` in config.yaml** (release.yml publishes, then tags `v<version>`) — any other merge ships nothing to users. Static labels live in the Dockerfile, version and architecture labels in release.yml
 - **run.sh** - Startup script: environment/persistence setup, background Claude auto-update, ttyd launch
 - **scripts/** - Support scripts copied to `/opt/scripts/` (welcome banner, health check, HA context, MCP setup, persist-install, Remote Control server loop, ha-mcp wait, tmux config, nginx configs, and `ttyd-extras.js` + `build-ttyd-index.sh` for the browser page)
 
@@ -53,7 +53,7 @@ curl -X GET http://localhost:7681/
 - **Only the ingress proxy may reach the terminal.** All add-ons share the hassio Docker network and ttyd has no auth, so ttyd stays on loopback and nginx (`scripts/nginx.conf`) admits only 172.30.32.2. Two deliberate exceptions open the gate to any client: the user published 7681/tcp on the host (documented trade-off, logged as a warning), or there is no Supervisor at all (no `SUPERVISOR_TOKEN`: local podman runs, CI). If the Supervisor port lookup fails, the gate stays closed. Never bind ttyd to a routable address.
 - **ha-mcp stays on loopback.** `scripts/nginx-ha-mcp.conf` (port 9583, closed by default) forwards only its settings page, never the MCP endpoint. Its secret path must not reach the log except in the settings link.
 - **Everything persistent lives in `/data`** (HOME is `/data/home`). The container filesystem is recreated on every restart.
-- **Two Claude copies exist**: the native musl binary baked into the image at `/usr/local/bin/claude` (fallback, frozen at build time, fetched straight from the npm registry — no npm/Node during build, which crashes under QEMU in aarch64 CI builds) and the native install in `/data/home/.local/bin` (persists, self-updates, wins via PATH).
+- **Two Claude copies exist**: the native musl binary baked into the image at `/usr/local/bin/claude` (fallback, frozen at build time, fetched straight from the npm registry) and the native install in `/data/home/.local/bin` (persists, self-updates, wins via PATH).
 - **ttyd's own page, plus one script.** Browser-side code lives in `scripts/ttyd-extras.js` (OSC 52 clipboard), which `build-ttyd-index.sh` injects into ttyd's built-in page at image build; run.sh serves it with `ttyd --index`. Change nothing else in that page, and never put a Node/Express wrapper in front of ttyd. Its unit tests are in `tests/`.
 - **No custom session UI.** tmux `new-session -A` handles reconnects; Claude Code's own `-c`/`-r` handle continue/resume.
 
