@@ -13,9 +13,9 @@
 # Claude Code's own UI hard-wraps the URL across multiple physical lines
 # (real line breaks from its own rendering, not the terminal's soft-wrap),
 # so a single-line grep only ever captures the first fragment. Reassemble it
-# by reading every line from the most recent "https://..." start through the
-# next blank line and concatenating them — the CLI wraps mid-token with no
-# separator, so lines are joined with no space between them.
+# by reading every line from the most recent "https://..." start up to the
+# first line that is not all URL and concatenating them — the CLI wraps
+# mid-token with no separator, so lines are joined with no space between them.
 #
 # The URL is located anywhere on the line rather than anchored at column 0,
 # and every fragment is reduced to its run of URL characters: Claude Code may
@@ -40,11 +40,12 @@ url=$(tmux capture-pane -p -J -t claude -S -500 2>/dev/null | awk '
         collecting = 1
         next
     }
+    # Text after the fragment means the line is not part of the URL:
+    # `claude auth login` prints its prompt right below, with no blank line
     collecting {
-        if (NF == 0) { finish() }
-        else if (match($0, /[A-Za-z0-9._~:\/?#@!$&()*+,;=%-]+/)) {
+        if (match($0, /[A-Za-z0-9._~:\/?#@!$&()*+,;=%-]+/) && substr($0, RSTART + RLENGTH) !~ /[A-Za-z0-9]/) {
             url = url substr($0, RSTART, RLENGTH)
-        }
+        } else { finish() }
     }
     END { finish(); print found }
 ')
