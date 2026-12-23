@@ -79,6 +79,17 @@ start closed "$shell" -e SUPERVISOR_TOKEN=ci-no-supervisor
 [ "$(status http://localhost:7681/)" = 403 ] || fail "an outside client must not get in"
 finish
 
+# --- ha-mcp starts and is registered; it runs without Home Assistant too ---
+start ha-mcp '{"auto_launch_claude": false, "claude_auto_update": false}' -e SUPERVISOR_TOKEN=ci-no-supervisor
+wait_for 120 "ha-mcp did not start" in_addon curl -s -o /dev/null http://127.0.0.1:9584/up
+answer=$(in_addon bash -c 'curl -s --max-time 30 "http://127.0.0.1:9584$(cat /data/ha-mcp/secret_path)" \
+    -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" \
+    -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"boot-test\",\"version\":\"1\"}}}"')
+wanted=$(in_addon sed -n 's/^ha-mcp==//p' /opt/ha-mcp/requirements.txt)
+[[ "$answer" == *"\"version\":\"$wanted\""* ]] || fail "ha-mcp $wanted does not answer: ${answer:0:300}"
+in_addon jq -e '.mcpServers["home-assistant"]' /data/home/.claude.json >/dev/null || fail "ha-mcp is not registered for every directory"
+finish
+
 # --- Remote Control server mode, with a stand-in for the installed Claude ---
 data=$(mktemp -d)
 mkdir -p "$data/home/.local/bin" "$data/home/.claude/projects/p"

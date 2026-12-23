@@ -35,7 +35,7 @@ curl -X GET http://localhost:7681/
 ### Add-on Structure (claude-terminal/)
 - **config.yaml** - Home Assistant add-on configuration (options schema, ingress, volume maps)
 - **Dockerfile** - Alpine-based image; all runtime packages (ttyd, tmux, nodejs, uv, ...) are baked in so startup never depends on the network
-- **requirements.txt** - Pinned uv version, kept separate so Dependabot can update it
+- **requirements.txt**, **ha-mcp/requirements.txt** - Pinned uv and ha-mcp versions, kept separate so Dependabot can update them. The second is not installed into the image; setup-ha-mcp.sh reads the version from it
 - **Images** (amd64, aarch64) are prebuilt on GHCR and pulled by the Supervisor. **They are built only when a merge to main bumps `version` in config.yaml** (release.yml publishes, then tags `v<version>`) — any other merge ships nothing to users. Static labels live in the Dockerfile, version and architecture labels in release.yml
 - **run.sh** - Startup script: environment/persistence setup, background Claude auto-update, ttyd launch
 - **scripts/** - Support scripts copied to `/opt/scripts/` (welcome banner, health check, login URL, MCP setup, persist-install, Remote Control server loop, ha-mcp wait, tmux config, nginx configs, and `ttyd-extras.js` + `build-ttyd-index.sh` for the browser page)
@@ -98,7 +98,7 @@ Without a Supervisor, `bashio::app.*` calls log `ERROR` lines of their own; they
 - **Indentation**: 2 spaces for YAML, 4 spaces for shell scripts
 - **Error Handling**: Use `bashio::log.error` for error reporting; never let a non-essential step kill startup
 - **Permissions**: Credential files must have 600 permissions
-- **CI**: shellcheck (warning severity), hadolint (error threshold), and `tests/boot-test.sh` (shell mode, closed gate, Remote Control server mode; no ERROR beyond bashio's own Supervisor-API ones) run on PRs, the boot test also before every release push; keep all clean. Actions are pinned to commit ids; Dependabot updates them
+- **CI**: shellcheck (warning severity), hadolint (error threshold), and `tests/boot-test.sh` (shell mode, closed gate, ha-mcp, Remote Control server mode; no ERROR beyond bashio's own Supervisor-API ones) run on PRs, the boot test also before every release push; keep all clean. Actions are pinned to commit ids; Dependabot updates them
 - **Releasing**: test on a real HA box first (test branch, see DEVELOPMENT.md), then merge one commit that bumps `version` in config.yaml plus a CHANGELOG entry; release.yml builds, tags `v<version>` and publishes. See DEVELOPMENT.md → Releasing
 
 ### Key Environment Variables (set by run.sh / Dockerfile)
