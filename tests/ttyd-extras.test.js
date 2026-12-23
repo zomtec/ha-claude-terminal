@@ -15,7 +15,7 @@ const vm = require('node:vm');
 
 const SOURCE_PATH = path.join(__dirname, '..', 'claude-terminal', 'scripts', 'ttyd-extras.js');
 const SOURCE = fs.readFileSync(SOURCE_PATH, 'utf8');
-const { decodeOsc52, ctrlChar, arrowInput } = require(SOURCE_PATH);
+const { decodeOsc52, ctrlChar, arrowInput, findLoginUrl } = require(SOURCE_PATH);
 
 const b64 = (s) => Buffer.from(s).toString('base64');
 
@@ -96,7 +96,7 @@ function element() {
 // a clipboard, a document whose execCommand('copy') dispatches a copy event
 // to capture listeners (only when `gesture` is true, as browsers do), and
 // manual timers.
-function loadPage({ secure = true, clipboard = 'ok', gesture = true, touch = false } = {}) {
+function loadPage({ secure = true, clipboard = 'ok', gesture = true, touch = false, readable = true, prompted = null } = {}) {
     const handlers = [];
     const inputs = [];
     const keyHandlers = [];
@@ -105,6 +105,9 @@ function loadPage({ secure = true, clipboard = 'ok', gesture = true, touch = fal
         attachCustomKeyEventHandler: (fn) => keyHandlers.push(fn),
         input: (data, wasUserInput) => term._core.coreService.triggerDataEvent(data, wasUserInput),
         modes: { applicationCursorKeysMode: false },
+        rows: 10,
+        buffer: { active: { viewportY: 0, getLine: (i) => screen[i] && { translateToString: () => screen[i] } } },
+        paste: (text) => pasted.push(text),
         textarea: element(),
         _core: { coreService: { triggerDataEvent: (data, wasUserInput) => inputs.push({ data, wasUserInput }) } },
     };
@@ -113,12 +116,15 @@ function loadPage({ secure = true, clipboard = 'ok', gesture = true, touch = fal
     const listeners = new Set();
     const toasts = [];
     const bars = [];
+    const pasted = [];
+    const links = [];
+    const screen = [];
     const pageListeners = {};
     let resizes = 0;
     const intervals = [];
 
     const doc = {
-        body: { style: {}, appendChild: (el) => (el.attributes.role === 'toolbar' ? bars : toasts).push(el) },
+        body: { style: {}, appendChild: (el) => (el.target ? links : el.attributes.role === 'toolbar' ? bars : toasts).push(el) },
         documentElement: element(),
         createElement: element,
         addEventListener: (type, fn) => { if (type === 'copy') listeners.add(fn); },
@@ -136,6 +142,7 @@ function loadPage({ secure = true, clipboard = 'ok', gesture = true, touch = fal
     };
 
     const navigatorClipboard = clipboard === 'none' ? undefined : {
+        readText: () => (readable ? Promise.resolve('login-code') : Promise.reject(new Error('denied'))),
         writeText: (text) => {
             written.push(text);
             return clipboard === 'ok' ? Promise.resolve() : Promise.reject(new Error('denied'));
@@ -151,6 +158,7 @@ function loadPage({ secure = true, clipboard = 'ok', gesture = true, touch = fal
         setTimeout: () => 0,
         clearTimeout() {},
         atob: (s) => Buffer.from(s, 'base64').toString('latin1'),
+        prompt: () => prompted,
         matchMedia: () => ({ matches: touch }),
         innerHeight: 600,
         visualViewport: { offsetTop: 0, height: 600, addEventListener: (type, fn) => { pageListeners[type] = fn; } },
@@ -177,6 +185,9 @@ function loadPage({ secure = true, clipboard = 'ok', gesture = true, touch = fal
             pageListeners.resize();
         },
         resizes: () => resizes,
+        pasted,
+        screen,
+        link: () => links[0],
         written,
         copied,
         toast: () => (toasts[0] ? toasts[0].textContent : null),
@@ -311,8 +322,8 @@ test('the key bar only appears on touch devices', () => {
 
 test('key bar buttons send their sequences', () => {
     const page = loadPage({ touch: true });
-    ['Escape', 'Tab', 'Shift+Tab', 'Up'].forEach(page.tap);
-    assert.deepStrictEqual(page.inputs.map((i) => i.data), ['\x1b', '\t', '\x1b[Z', '\x1b[A']);
+    ['Escape', 'Tab', 'Up'].forEach(page.tap);
+    assert.deepStrictEqual(page.inputs.map((i) => i.data), ['\x1b', '\t', '\x1b[A']);
 });
 
 test('Ctrl applies to the next typed character only', () => {
@@ -340,4 +351,73 @@ test('the bar and terminal move above an on-screen keyboard', () => {
     assert.strictEqual(page.win.document.body.style.marginTop, '50px');
     assert.strictEqual(page.win.document.body.style.height, '256px');
     assert.strictEqual(page.resizes(), before + 1);
+});
+
+test('Paste sends the clipboard to the terminal', async () => {
+    const page = loadPage({ touch: true });
+    page.tap('Paste');
+    await settle();
+    assert.deepStrictEqual(page.pasted, ['login-code']);
+});
+
+test('Paste asks for the text when the clipboard cannot be read', async () => {
+    for (const options of [{ secure: false }, { readable: false }]) {
+        const page = loadPage({ touch: true, prompted: 'typed-code', ...options });
+        page.tap('Paste');
+        await settle();
+        assert.deepStrictEqual(page.pasted, ['typed-code']);
+    }
+});
+
+test('Paste sends nothing when the prompt is cancelled', async () => {
+    const page = loadPage({ touch: true, secure: false });
+    page.tap('Paste');
+    await settle();
+    assert.deepStrictEqual(page.pasted, []);
+});
+
+// --- Login link ---
+
+// As Claude Code 2.1.357 draws it on a 43-column phone terminal
+const LOGIN_SCREEN = [
+    " Browser didn't open? Use the URL below to",
+    ' sign in (c to copy)',
+    '',
+    'https://claude.ai/oauth/authorize?code=true',
+    '&client_id=abc&state=x-y_z',
+    '',
+    ' Paste code here if prompted',
+];
+const LOGIN_URL = 'https://claude.ai/oauth/authorize?code=true&client_id=abc&state=x-y_z';
+
+test('reassembles a login URL wrapped over several lines', () => {
+    assert.strictEqual(findLoginUrl(LOGIN_SCREEN), LOGIN_URL);
+});
+
+test('text right below the login URL is not joined to it', () => {
+    assert.strictEqual(findLoginUrl([...LOGIN_SCREEN.slice(3, 5), 'Paste code here >']), LOGIN_URL);
+});
+
+test('finds the login URL inside a border', () => {
+    assert.strictEqual(findLoginUrl(LOGIN_SCREEN.map((l) => `\u2502 ${l} \u2502`)), LOGIN_URL);
+});
+
+test('ignores a cut-off login URL, other links and other hosts', () => {
+    assert.strictEqual(findLoginUrl(LOGIN_SCREEN.slice(0, 5)), null);
+    assert.strictEqual(findLoginUrl(['https://claude.ai/code/session_1', '']), null);
+    assert.strictEqual(findLoginUrl(['https://evil.example/oauth/authorize?x', '']), null);
+    assert.strictEqual(findLoginUrl(['https://claude.ai.evil.example/oauth/authorize?x', '']), null);
+});
+
+test('the login link follows what is on screen', () => {
+    const page = loadPage({ touch: true });
+    page.tick();
+    assert.strictEqual(page.link().style.display, 'none');
+    page.screen.push(...LOGIN_SCREEN);
+    page.tick();
+    assert.strictEqual(page.link().style.display, 'block');
+    assert.strictEqual(page.link().href, LOGIN_URL);
+    page.screen.length = 0;
+    page.tick();
+    assert.strictEqual(page.link().style.display, 'none');
 });
