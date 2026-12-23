@@ -75,6 +75,8 @@ WORKDIR /config
 
 COPY run.sh /run.sh
 COPY scripts/ /opt/scripts/
+# Only names the version: uvx downloads it at runtime
+COPY ha-mcp/requirements.txt /opt/ha-mcp/requirements.txt
 RUN chmod +x /run.sh /opt/scripts/*.sh
 
 # ttyd's own page plus ttyd-extras.js (the OSC 52 clipboard handler),

@@ -34,6 +34,13 @@ a test branch:
 
 Never merge the `config.yaml` changes from step 1 into `main`.
 
+### Updating ha-mcp
+
+Dependabot opens a pull request for a new release, and the boot test starts it
+in the image. Before merging, read the release notes: required Home Assistant
+version (`DOCS.md` and `translations/en.yaml` name it) and renamed tools, which
+break allow and deny lists. Merging ships nothing until the next release.
+
 ### Before a release
 
 - Fresh install: login works, Claude starts, `claude-doctor` reports no problem.

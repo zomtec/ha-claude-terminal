@@ -3,7 +3,8 @@
 # Usage: tests/boot-test.sh <image>
 #
 # There is no Supervisor here: options come from the options.json each test
-# writes. bashio logs API errors of its own; any other ERROR is ours.
+# writes. bashio and ha-mcp log that they can't reach it; any other ERROR is
+# ours.
 
 set -euo pipefail
 
@@ -44,7 +45,8 @@ finish() {
     ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$name")
     [ "$(status "http://$ip:7682/")" = 000 ] || fail "ttyd answers on $ip:7682; it must listen on loopback only"
     if docker logs "$name" 2>&1 | grep 'ERROR' \
-        | grep -v -e 'Supervisor API' -e 'Something went wrong contacting the API'; then
+        | grep -v -e 'Supervisor API' -e 'Something went wrong contacting the API' \
+            -e 'websocket_client ERROR: WebSocket connection failed'; then
         fail "startup logged an ERROR"
     fi
     docker rm -f "$name" >/dev/null
@@ -77,6 +79,17 @@ finish
 # --- With a Supervisor that does not answer, only ingress gets in (#146) ---
 start closed "$shell" -e SUPERVISOR_TOKEN=ci-no-supervisor
 [ "$(status http://localhost:7681/)" = 403 ] || fail "an outside client must not get in"
+finish
+
+# --- ha-mcp starts and is registered; it runs without Home Assistant too ---
+start ha-mcp '{"auto_launch_claude": false, "claude_auto_update": false}' -e SUPERVISOR_TOKEN=ci-no-supervisor
+wait_for 120 "ha-mcp did not start" in_addon curl -s -o /dev/null http://127.0.0.1:9584/up
+answer=$(in_addon bash -c 'curl -s --max-time 30 "http://127.0.0.1:9584$(cat /data/ha-mcp/secret_path)" \
+    -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" \
+    -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"boot-test\",\"version\":\"1\"}}}"')
+wanted=$(in_addon sed -n 's/^ha-mcp==//p' /opt/ha-mcp/requirements.txt)
+[[ "$answer" == *"\"version\":\"$wanted\""* ]] || fail "ha-mcp $wanted does not answer: ${answer:0:300}"
+in_addon jq -e '.mcpServers["home-assistant"]' /data/home/.claude.json >/dev/null || fail "ha-mcp is not registered for every directory"
 finish
 
 # --- Remote Control server mode, with a stand-in for the installed Claude ---

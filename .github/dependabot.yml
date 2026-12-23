@@ -14,8 +14,10 @@ updates:
     schedule:
       interval: monthly
 
-  # uv in requirements.txt
+  # uv and ha-mcp, one requirements.txt each
   - package-ecosystem: pip
-    directory: /claude-terminal
+    directories:
+      - /claude-terminal
+      - /claude-terminal/ha-mcp
     schedule:
       interval: monthly

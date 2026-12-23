@@ -5,8 +5,6 @@
 
 readonly HA_MCP_DATA_DIR="/data/ha-mcp"
 readonly HA_MCP_ADDRESS="127.0.0.1:9584"
-# The release this add-on is tested with
-readonly HA_MCP_VERSION="9.5.0"
 
 # Remove the uv cache and all uv-managed Pythons.
 ha_mcp_remove_downloads() {
@@ -104,7 +102,8 @@ configure_ha_mcp_server() {
     fi
 
     local version settings_ui_off=1 secret_path
-    version=$(option ha_mcp_version "$HA_MCP_VERSION")
+    # Default: the release this add-on is tested with, kept up by Dependabot
+    version=$(option ha_mcp_version "$(sed -n 's/^ha-mcp==//p' /opt/ha-mcp/requirements.txt)")
     if [ "$(option ha_mcp_settings_ui false)" = "true" ]; then
         settings_ui_off=0
     fi
