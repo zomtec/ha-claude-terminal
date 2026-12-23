@@ -1,12 +1,9 @@
 name: Build & Boot Test
 
 on:
+  # No path filter: a required check that never starts blocks the merge
   pull_request:
     branches: [main]
-    paths:
-      - "claude-terminal/**"
-      - "tests/**"
-      - ".github/workflows/build-test.yml"
 
 permissions:
   contents: read
