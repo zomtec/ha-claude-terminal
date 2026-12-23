@@ -42,11 +42,12 @@ extract_url() {
             collecting = 1
             next
         }
+        # Text after the fragment means the line is not part of the URL:
+        # `claude auth login` prints its prompt right below, with no blank line
         collecting {
-            if (NF == 0) { finish() }
-            else if (match($0, /[A-Za-z0-9._~:\/?#@!$&()*+,;=%-]+/)) {
+            if (match($0, /[A-Za-z0-9._~:\/?#@!$&()*+,;=%-]+/) && substr($0, RSTART + RLENGTH) !~ /[A-Za-z0-9]/) {
                 url = url substr($0, RSTART, RLENGTH)
-            }
+            } else { finish() }
         }
         END { finish(); print found }
     '
