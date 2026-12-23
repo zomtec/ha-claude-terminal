@@ -102,8 +102,9 @@ start server "$server" -e SUPERVISOR_TOKEN=ci-no-supervisor \
 wait_for 30 "the Remote Control server did not start" in_addon test -s /data/args
 expected=$(printf '%s\n' remote-control --name "It's CI" --spawn=same-dir --debug-file '/tmp/a b')
 [ "$(in_addon cat /data/args)" = "$expected" ] || fail "wrong server arguments: $(in_addon cat /data/args)"
-in_addon bash -c 'PATH=/data/home/.local/bin:$PATH claude-doctor || true' | grep -q '/data/home/.local/bin/claude' \
-    || fail "claude-doctor does not check the installed Claude Code"
+doctor=$(in_addon bash -c 'PATH=/data/home/.local/bin:$PATH claude-doctor' || true)
+echo "$doctor"
+[[ "$doctor" == *"(/data/home/.local/bin/claude)"* ]] || fail "claude-doctor does not check the installed Claude Code"
 
 # The stand-in never matches the installed file, so the updater restarts it
 in_addon tmux new-window -t claude 'sleep 100000'
