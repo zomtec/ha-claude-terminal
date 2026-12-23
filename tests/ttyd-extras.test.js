@@ -96,7 +96,7 @@ function element() {
 // a clipboard, a document whose execCommand('copy') dispatches a copy event
 // to capture listeners (only when `gesture` is true, as browsers do), and
 // manual timers.
-function loadPage({ secure = true, clipboard = 'ok', gesture = true, touch = false, readable = true, prompted = null } = {}) {
+function loadPage({ secure = true, clipboard = 'ok', gesture = true, touch = false, readable = true } = {}) {
     const handlers = [];
     const inputs = [];
     const keyHandlers = [];
@@ -114,6 +114,7 @@ function loadPage({ secure = true, clipboard = 'ok', gesture = true, touch = fal
     const written = [];
     const copied = [];
     const listeners = new Set();
+    const pasteListeners = new Set();
     const toasts = [];
     const bars = [];
     const pasted = [];
@@ -127,16 +128,16 @@ function loadPage({ secure = true, clipboard = 'ok', gesture = true, touch = fal
         body: { style: {}, appendChild: (el) => (el.target ? links : el.attributes.role === 'toolbar' ? bars : toasts).push(el) },
         documentElement: element(),
         createElement: element,
-        addEventListener: (type, fn) => { if (type === 'copy') listeners.add(fn); },
-        removeEventListener: (type, fn) => { if (type === 'copy') listeners.delete(fn); },
+        addEventListener: (type, fn) => { ({ copy: listeners, paste: pasteListeners })[type].add(fn); },
+        removeEventListener: (type, fn) => { ({ copy: listeners, paste: pasteListeners })[type].delete(fn); },
         execCommand: (cmd) => {
-            if (cmd !== 'copy' || !gesture) return false;
+            if (!gesture) return false;
             const event = {
-                clipboardData: { setData: (_type, text) => copied.push(text) },
+                clipboardData: { setData: (_type, text) => copied.push(text), getData: () => 'login-code' },
                 preventDefault() {},
                 stopImmediatePropagation() {},
             };
-            listeners.forEach((fn) => fn(event));
+            (cmd === 'copy' ? listeners : pasteListeners).forEach((fn) => fn(event));
             return true;
         },
     };
@@ -158,7 +159,6 @@ function loadPage({ secure = true, clipboard = 'ok', gesture = true, touch = fal
         setTimeout: () => 0,
         clearTimeout() {},
         atob: (s) => Buffer.from(s, 'base64').toString('latin1'),
-        prompt: () => prompted,
         matchMedia: () => ({ matches: touch }),
         innerHeight: 600,
         visualViewport: { offsetTop: 0, height: 600, addEventListener: (type, fn) => { pageListeners[type] = fn; } },
@@ -360,20 +360,22 @@ test('Paste sends the clipboard to the terminal', async () => {
     assert.deepStrictEqual(page.pasted, ['login-code']);
 });
 
-test('Paste asks for the text when the clipboard cannot be read', async () => {
-    for (const options of [{ secure: false }, { readable: false }]) {
-        const page = loadPage({ touch: true, prompted: 'typed-code', ...options });
-        page.tap('Paste');
-        await settle();
-        assert.deepStrictEqual(page.pasted, ['typed-code']);
-    }
-});
-
-test('Paste sends nothing when the prompt is cancelled', async () => {
+test('Paste uses the paste event over plain HTTP', async () => {
     const page = loadPage({ touch: true, secure: false });
     page.tap('Paste');
     await settle();
-    assert.deepStrictEqual(page.pasted, []);
+    assert.deepStrictEqual(page.pasted, ['login-code']);
+    assert.strictEqual(page.toast(), null);
+});
+
+test('Paste says so when the browser refuses', async () => {
+    for (const options of [{ secure: false, gesture: false }, { readable: false }]) {
+        const page = loadPage({ touch: true, ...options });
+        page.tap('Paste');
+        await settle();
+        assert.deepStrictEqual(page.pasted, []);
+        assert.match(page.toast(), /did not allow/);
+    }
 });
 
 // --- Login link ---
