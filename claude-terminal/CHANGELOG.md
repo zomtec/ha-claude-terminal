@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.1.0
+
+- Phones and tablets get a key bar below the terminal: Esc, Tab, Shift+Tab, Ctrl and the arrow keys. Nothing changes on computers.
+
 ## 3.0.1
 
 - uv 0.14.0 (was 0.11.28). ha-mcp's packages are downloaded once more on the first start.

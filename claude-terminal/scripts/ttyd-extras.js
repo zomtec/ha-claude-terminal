@@ -18,8 +18,11 @@
 // which Claude Code reads as "insert a newline" (and bash as a line
 // continuation).
 //
-// The decoder and key filter are pure and exported for the Node tests in
-// tests/.
+// Key bar: touch keyboards have no Ctrl, Esc, Tab or arrow keys, so touch
+// devices get a row of them below the terminal.
+//
+// The decoder, key filter and key sequences are pure and exported for the
+// Node tests in tests/.
 (function (root) {
     'use strict';
 
@@ -66,7 +69,26 @@
 
     var SHIFT_ENTER_INPUT = '\\\r';
 
-    var api = { decodeOsc52: decodeOsc52, isShiftEnter: isShiftEnter, SHIFT_ENTER_INPUT: SHIFT_ENTER_INPUT };
+    // Control character for one typed character, or null if it has none
+    function ctrlChar(ch) {
+        if (ch === ' ') return '\x00';
+        if (ch === '?') return '\x7f';
+        return /^[@-_a-z]$/.test(ch) ? String.fromCharCode(ch.toUpperCase().charCodeAt(0) & 31) : null;
+    }
+
+    // `app` is the terminal's application cursor mode, which tmux switches on
+    function arrowInput(letter, ctrl, app) {
+        if (ctrl) return '\x1b[1;5' + letter;
+        return (app ? '\x1bO' : '\x1b[') + letter;
+    }
+
+    var api = {
+        decodeOsc52: decodeOsc52,
+        isShiftEnter: isShiftEnter,
+        SHIFT_ENTER_INPUT: SHIFT_ENTER_INPUT,
+        ctrlChar: ctrlChar,
+        arrowInput: arrowInput
+    };
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = api;
         return;
@@ -120,7 +142,8 @@
         if (!toast) {
             toast = doc.createElement('div');
             toast.setAttribute('role', 'status');
-            toast.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:10;' +
+            toast.style.cssText = 'position:fixed;right:12px;z-index:10;' +
+                'bottom:calc(var(--key-bar-inset, 0px) + 12px);' +
                 'padding:6px 10px;border-radius:4px;font:13px sans-serif;' +
                 'background:#1a1b26;pointer-events:none;transition:opacity .3s;';
             doc.body.appendChild(toast);
@@ -146,6 +169,149 @@
         return true;
     }
 
+    // --- Key bar (touch devices only) ---
+
+    var BAR_HEIGHT = 44;
+    var KEYS = [
+        { label: 'Esc', name: 'Escape', data: '\x1b' },
+        { label: 'Tab', name: 'Tab', data: '\t' },
+        { label: '\u21e7Tab', name: 'Shift+Tab', data: '\x1b[Z' },
+        { label: 'Ctrl', name: 'Control', ctrl: true },
+        { label: '\u2190', name: 'Left', arrow: 'D' },
+        { label: '\u2191', name: 'Up', arrow: 'A' },
+        { label: '\u2193', name: 'Down', arrow: 'B' },
+        { label: '\u2192', name: 'Right', arrow: 'C' }
+    ];
+
+    var bar = null;
+    var ctrlButton = null;
+    var ctrlArmed = false;
+
+    function armCtrl(on) {
+        ctrlArmed = on;
+        ctrlButton.setAttribute('aria-pressed', String(on));
+        ctrlButton.style.background = on ? '#d97757' : '#24283b';
+        ctrlButton.style.color = on ? '#1a1b26' : '#c0caf5';
+    }
+
+    function pressKey(key) {
+        if (key.ctrl) {
+            armCtrl(!ctrlArmed);
+            return;
+        }
+        var ctrl = ctrlArmed;
+        armCtrl(false);
+        var app = win.term.modes.applicationCursorKeysMode;
+        win.term.input(key.arrow ? arrowInput(key.arrow, ctrl, app) : key.data, true);
+    }
+
+    // Touch keyboards often report no usable key in keydown, so the armed
+    // Ctrl is applied where xterm.js hands typed text on (not public API).
+    function hookCtrl(term) {
+        var core = term._core && term._core.coreService;
+        if (!core || typeof core.triggerDataEvent !== 'function') {
+            ctrlButton.style.display = 'none';
+            return;
+        }
+        var send = core.triggerDataEvent;
+        core.triggerDataEvent = function (data, wasUserInput) {
+            if (ctrlArmed && data.length === 1) {
+                armCtrl(false);
+                data = ctrlChar(data) || data;
+            }
+            return send.call(core, data, wasUserInput);
+        };
+    }
+
+    // The part of this page that is on screen. iOS lays its keyboard over the
+    // page, and only the top window (Home Assistant, around the ingress
+    // iframe) reliably knows how much is left.
+    function visibleArea() {
+        var view = win.visualViewport;
+        var offset = 0;
+        try {
+            if (win.frameElement) {
+                view = win.parent.visualViewport;
+                offset = win.frameElement.getBoundingClientRect().top;
+            }
+        } catch (e) {
+            // Embedded by another origin: use our own viewport
+        }
+        if (!view) return { top: 0, bottom: win.innerHeight };
+        return {
+            top: Math.max(0, view.offsetTop - offset),
+            bottom: Math.min(win.innerHeight, view.offsetTop + view.height - offset)
+        };
+    }
+
+    var lastHeight = 0;
+    function layout() {
+        var area = visibleArea();
+        var barTop = Math.max(area.top, area.bottom - BAR_HEIGHT);
+        var height = barTop - area.top;
+        bar.style.top = barTop + 'px';
+        doc.body.style.minHeight = '0';
+        doc.body.style.marginTop = area.top + 'px';
+        doc.body.style.height = height + 'px';
+        doc.documentElement.style.setProperty('--key-bar-inset', (win.innerHeight - barTop) + 'px');
+        if (height === lastHeight) return;
+        lastHeight = height;
+        // ttyd fits the terminal to its container on window resize
+        win.dispatchEvent(new win.Event('resize'));
+    }
+
+    function watchViewport(target) {
+        if (!target.visualViewport) return;
+        target.visualViewport.addEventListener('resize', layout);
+        target.visualViewport.addEventListener('scroll', layout);
+        // Home Assistant's window outlives this page
+        win.addEventListener('pagehide', function () {
+            target.visualViewport.removeEventListener('resize', layout);
+            target.visualViewport.removeEventListener('scroll', layout);
+        });
+    }
+
+    function addKeyBar() {
+        bar = doc.createElement('div');
+        bar.setAttribute('role', 'toolbar');
+        bar.setAttribute('aria-label', 'Terminal keys');
+        bar.style.cssText = 'position:fixed;left:0;right:0;z-index:9;box-sizing:border-box;' +
+            'height:' + BAR_HEIGHT + 'px;padding:4px;display:flex;gap:4px;background:#1a1b26;' +
+            'touch-action:manipulation;user-select:none;-webkit-user-select:none;';
+        KEYS.forEach(function (key) {
+            var button = doc.createElement('button');
+            button.type = 'button';
+            button.textContent = key.label;
+            button.setAttribute('aria-label', key.name);
+            button.style.cssText = 'flex:1;min-width:0;padding:0;border:1px solid #414868;' +
+                'border-radius:4px;font:14px sans-serif;background:#24283b;color:#c0caf5;';
+            // Keeps focus in the terminal, so the keyboard stays as it is
+            button.addEventListener('mousedown', function (event) { event.preventDefault(); });
+            button.addEventListener('click', function () { pressKey(key); });
+            if (key.ctrl) ctrlButton = button;
+            bar.appendChild(button);
+        });
+        armCtrl(false);
+        doc.body.appendChild(bar);
+
+        watchViewport(win);
+        try {
+            if (win.parent !== win) watchViewport(win.parent);
+        } catch (e) {
+            // Embedded by another origin
+        }
+        win.addEventListener('resize', layout);
+        layout();
+    }
+
+    function attachKeyBar(term) {
+        if (!win.matchMedia || !win.matchMedia('(pointer: coarse)').matches) return;
+        if (!bar) addKeyBar();
+        hookCtrl(term);
+        // iOS zooms in on focus when the text is smaller than 16px
+        if (term.textarea) term.textarea.style.fontSize = '16px';
+    }
+
     // ttyd creates window.term once its page has mounted, and the instance
     // has outlived reconnects so far; checking for a new one stays cheap
     // insurance against that changing.
@@ -160,6 +326,7 @@
             if (event.type === 'keydown') term.input(SHIFT_ENTER_INPUT, true);
             return false;
         });
+        attachKeyBar(term);
     }
     attach();
     win.setInterval(attach, 1000);
