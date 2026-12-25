@@ -6,7 +6,7 @@ name: Claude Code compatibility
 
 on:
   schedule:
-    - cron: "41 5 * * *"
+    - cron: "17 3 * * *"
   workflow_dispatch:
 
 permissions:
