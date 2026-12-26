@@ -168,31 +168,48 @@
     // status-line hint now that the page knows whether a copy landed
     var toast = null;
     var toastTimer = 0;
-    function notify(message, ok) {
+    var toastTap = null;
+    function notify(message, ok, onTap) {
         if (!toast) {
             toast = doc.createElement('div');
             toast.setAttribute('role', 'status');
             toast.style.cssText = 'position:fixed;right:12px;z-index:10;' +
                 'bottom:calc(var(--key-bar-inset, 0px) + 12px);' +
                 'padding:6px 10px;border-radius:4px;font:13px sans-serif;' +
-                'background:#1a1b26;pointer-events:none;transition:opacity .3s;';
+                'background:#1a1b26;transition:opacity .3s;';
+            // Keeps focus in the terminal, so the keyboard stays as it is
+            toast.addEventListener('mousedown', function (event) { event.preventDefault(); });
+            toast.addEventListener('click', function () { if (toastTap) toastTap(); });
             doc.body.appendChild(toast);
         }
         toast.textContent = message;
         toast.style.color = ok ? '#c0caf5' : '#e0af68';
         toast.style.border = '1px solid ' + (ok ? '#414868' : '#d97757');
         toast.style.opacity = '1';
+        toastTap = onTap || null;
+        toast.style.pointerEvents = onTap ? 'auto' : 'none';
+        toast.style.cursor = onTap ? 'pointer' : '';
         win.clearTimeout(toastTimer);
-        toastTimer = win.setTimeout(function () { toast.style.opacity = '0'; }, ok ? 1500 : 5000);
+        toastTimer = win.setTimeout(function () {
+            toast.style.opacity = '0';
+            toast.style.pointerEvents = 'none';
+        }, onTap ? 15000 : ok ? 1500 : 5000);
+    }
+
+    // Safari, among others, only allows a copy right after a tap or click, and
+    // the text comes back from the add-on too late for that. So offer a tap.
+    function copy(text, offerTap) {
+        writeClipboard(text).then(function (ok) {
+            if (ok) notify('Copied to clipboard', true);
+            else if (offerTap) notify('Tap here to copy', false, function () { copy(text, false); });
+            else notify('The browser blocked the copy. Hold Shift (Option on Mac) while dragging instead.', false);
+        });
     }
 
     function onOsc52(data) {
         var result = decodeOsc52(data);
         if (result.kind === 'write' && result.text) {
-            writeClipboard(result.text).then(function (ok) {
-                notify(ok ? 'Copied to clipboard'
-                    : 'The browser blocked the copy. Hold Shift (Option on Mac) while dragging instead.', ok);
-            });
+            copy(result.text, true);
         }
         // Everything else (read requests, empty or invalid payloads) is
         // swallowed: nothing reaches the clipboard and nothing is answered.
