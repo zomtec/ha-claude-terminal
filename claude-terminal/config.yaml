@@ -1,13 +1,10 @@
 ---
-name: "Claude Terminal"
+name: "Claude Terminal (test)"
 description: "Web terminal with Anthropic's Claude Code CLI and persistent auth"
-version: "4.0.1"
+version: "4.0.1-test.1"
 slug: "claude_terminal"
 init: false
 
-# Prebuilt images on GHCR — the Supervisor pulls these instead of building
-# locally (no build OOM, no image blobs in backups). Tag = version below.
-image: "ghcr.io/zomtec/{arch}-addon-claude-terminal"
 
 # Supported architectures (armv7 dropped in 2.5.0: HAOS dropped 32-bit ARM,
 # and neither Claude Code native builds nor managed Python exist for it)
@@ -22,7 +19,7 @@ url: "https://github.com/zomtec/ha-claude-terminal"
 ingress: true
 ingress_port: 7681
 panel_icon: mdi:code-braces
-panel_title: "Claude Terminal"
+panel_title: "Claude Terminal (test)"
 panel_admin: true
 
 # Port configuration. Unset by default: ingress reaches the terminal through
