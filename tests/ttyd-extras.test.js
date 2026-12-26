@@ -30,6 +30,11 @@ test('decodes UTF-8 correctly', () => {
     assert.deepStrictEqual(decodeOsc52(`c;${b64(text)}`), { kind: 'write', text });
 });
 
+// SECURITY: an escape and a return in a paste could run a command
+test('removes control characters but keeps tabs and line breaks', () => {
+    assert.strictEqual(decodeOsc52(`c;${b64('a\tb\r\nc\x1b[201~\x00\x7f\x9b\rd')}`).text, 'a\tb\nc[201~\nd');
+});
+
 test('handles an empty selection parameter', () => {
     assert.deepStrictEqual(decodeOsc52(`;${b64('x')}`), { kind: 'write', text: 'x' });
 });
@@ -191,6 +196,7 @@ function loadPage({ secure = true, clipboard = 'ok', gesture = true, touch = fal
         written,
         copied,
         toast: () => (toasts[0] ? toasts[0].textContent : null),
+        tapToast: () => toasts[0].click(),
         tick: () => intervals.forEach((fn) => fn()),
         osc: (data) => handlers[handlers.length - 1].fn(data),
     };
@@ -247,13 +253,27 @@ test('falls back to execCommand when writeText is refused', async () => {
     assert.match(page.toast(), /Copied/);
 });
 
-test('says so, and points at Shift+drag, when the browser blocks both', async () => {
+test('offers a tap when the browser blocks the copy, then points at Shift+drag', async () => {
     const page = loadPage({ clipboard: 'denied', gesture: false });
     page.osc(`c;${b64('blocked')}`);
     await settle();
     assert.deepStrictEqual(page.copied, []);
+    assert.match(page.toast(), /Tap here/);
+    page.tapToast();
+    await settle();
     assert.match(page.toast(), /blocked/);
     assert.match(page.toast(), /Shift/);
+});
+
+test('a tap on the message copies the text', async () => {
+    const page = loadPage({ clipboard: 'denied', gesture: false });
+    page.osc(`c;${b64('word')}`);
+    await settle();
+    page.win.navigator.clipboard.writeText = (text) => { page.written.push(`tap:${text}`); return Promise.resolve(); };
+    page.tapToast();
+    await settle();
+    assert.strictEqual(page.written.pop(), 'tap:word');
+    assert.match(page.toast(), /Copied/);
 });
 
 test('registers again if ttyd replaces window.term, and only once per instance', () => {

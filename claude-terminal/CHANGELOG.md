@@ -1,5 +1,19 @@
 # Changelog
 
+## 4.0.1
+
+**Fixed:**
+- Pasting with a right-click no longer splits the terminal or ends the session. tmux opened its own menu under the browser's, and every letter in it was a command.
+- A click that slips by one character no longer overwrites your clipboard.
+- A double-click copies the word and a triple-click the line. Before, the terminal took no input afterwards until you pressed `q`.
+- Copying works on iPhones and iPads: where the browser blocks a copy, tap the **Tap here to copy** message.
+- Programs in the terminal can no longer read what you last copied there, or hide control characters in copied text that could run a command when you paste it.
+- The browser no longer warns when you close or reload the terminal; the session keeps running.
+- The login notification also appears for `/login` while you are still logged in, and is sent again if Home Assistant was not ready.
+- One wrong name in the extra apk or pip packages no longer keeps the others from being installed.
+
+Most of these were found in the forks by [ReyvanZA](https://github.com/ReyvanZA/home-assistant-addons), [owine](https://github.com/owine/claude-terminal-home-assistant) and [ESJavadex](https://github.com/ESJavadex/claude-code-ha).
+
 ## 4.0.0
 
 **Breaking:**

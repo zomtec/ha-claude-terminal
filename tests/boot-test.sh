@@ -119,6 +119,9 @@ doctor=$(in_addon bash -c 'PATH=/data/home/.local/bin:$PATH claude-doctor' || tr
 echo "$doctor"
 [[ "$doctor" == *"(/data/home/.local/bin/claude)"* ]] || fail "claude-doctor does not check the installed Claude Code"
 
+[ "$(in_addon tmux show -sv get-clipboard)" = off ] || fail "programs can read the clipboard from tmux"
+if in_addon tmux list-keys -T root | grep MouseDown3; then fail "right-click opens a tmux menu"; fi
+
 # The stand-in never matches the installed file, so the updater restarts it
 in_addon tmux new-window -t claude 'sleep 100000'
 window=$(in_addon tmux list-panes -t claude -F '#{pane_pid}')
