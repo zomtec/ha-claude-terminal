@@ -30,6 +30,11 @@ test('decodes UTF-8 correctly', () => {
     assert.deepStrictEqual(decodeOsc52(`c;${b64(text)}`), { kind: 'write', text });
 });
 
+// SECURITY: an escape and a return in a paste could run a command
+test('removes control characters but keeps tabs and line breaks', () => {
+    assert.strictEqual(decodeOsc52(`c;${b64('a\tb\r\nc\x1b[201~\x00\x7f\x9b\rd')}`).text, 'a\tb\nc[201~\nd');
+});
+
 test('handles an empty selection parameter', () => {
     assert.deepStrictEqual(decodeOsc52(`;${b64('x')}`), { kind: 'write', text: 'x' });
 });

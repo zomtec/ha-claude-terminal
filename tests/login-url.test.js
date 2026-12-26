@@ -83,3 +83,44 @@ test('the watcher does not announce an old URL again when the login expires', ()
     });
     assert.deepStrictEqual(calls, ['dismiss', 'create', 'dismiss']);
 });
+
+test('ignores look-alike addresses', () => {
+    assert.strictEqual(extract(['https://claude.ai.example.com/oauth/authorize?code=true', '']), null);
+});
+
+// Runs the watcher over a script; the fake curl logs each call and fails
+// while the file "down" exists.
+function watch(panes, script) {
+    return withPanes(panes, (dir, env) => {
+        fs.writeFileSync(path.join(dir, 'curl'),
+            '#!/bin/sh\nfor url; do :; done\n[ ! -e "$DIR/down" ] || { echo refused >> "$DIR/calls"; exit 22; }\n' +
+            'echo "${url##*/}" >> "$DIR/calls"\n', { mode: 0o755 });
+        fs.mkdirSync(path.join(dir, '.claude'));
+        execFileSync('bash', ['-c', `
+            login() { echo "{\\"claudeAiOauth\\":{\\"expiresAt\\":$1}}" > "$DIR/.claude/.credentials.json"; }
+            start() { POLL_INTERVAL=0.2 bash "$0" & watcher=$!; sleep 1; }
+            ${script}
+            kill $watcher`, path.join(SCRIPTS, 'login-url-watcher.sh')], { env });
+        return fs.readFileSync(path.join(dir, 'calls'), 'utf8').trim().split('\n');
+    });
+}
+
+test('the watcher announces /login while the old login is valid, until the new one is saved', () => {
+    const calls = watch([[...WRAPPED, '']], `
+        login 99999999999998; start
+        cp "$DIR/calls" "$DIR/before"; login 99999999999999; sleep 1
+        [ "$(tail -n 1 "$DIR/before")" = create ]`);
+    assert.deepStrictEqual(calls, ['dismiss', 'create', 'dismiss']);
+});
+
+test('the watcher tries again when Home Assistant did not take the notification', () => {
+    const calls = watch([[...WRAPPED, '']], 'touch "$DIR/down"; start; rm "$DIR/down"; sleep 1');
+    assert.ok(calls.filter((c) => c === 'refused').length > 2);
+    assert.deepStrictEqual(calls.filter((c) => c !== 'refused'), ['create']);
+});
+
+test('the watcher does not announce an older URL again when the newer one is gone', () => {
+    const calls = watch([[...WRAPPED, '']], `
+        start; echo '${URL}2' > "$DIR/pane1"; sleep 1; rm "$DIR/pane1"; sleep 1`);
+    assert.deepStrictEqual(calls, ['dismiss', 'create', 'create']);
+});

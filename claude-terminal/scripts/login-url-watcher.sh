@@ -18,9 +18,15 @@ is_logged_in() {
     [ -n "$expires_at" ] && [ "$expires_at" -gt "$(($(date +%s) * 1000))" ] 2>/dev/null
 }
 
+# Changes with every new login
+login_stamp() {
+    cksum 2>/dev/null < "$HOME/.claude/.credentials.json" || echo none
+}
+
+# Fails when Home Assistant did not take it, e.g. while it is still starting
 notify() {
     local url="$1"
-    curl -s -X POST \
+    curl -sf -m 10 -X POST \
         -H "Authorization: Bearer ${SUPERVISOR_TOKEN}" \
         -H "Content-Type: application/json" \
         -d "$(jq -n --arg msg "[Click here to authorize Claude Code]($url)
@@ -32,7 +38,7 @@ $url" --arg id "$NOTIFICATION_ID" \
 }
 
 dismiss() {
-    curl -s -X POST \
+    curl -s -m 10 -X POST \
         -H "Authorization: Bearer ${SUPERVISOR_TOKEN}" \
         -H "Content-Type: application/json" \
         -d "$(jq -n --arg id "$NOTIFICATION_ID" '{notification_id: $id}')" \
@@ -47,23 +53,24 @@ dismiss() {
 # it fails every time with no hint that the link is simply dead.
 dismiss
 
-last_url=""
+# Announced URLs can stay in the scrollback long after the login; never twice
+announced=" "
 notified=0
+stamp=""
 
 while true; do
     if tmux has-session -t claude 2>/dev/null; then
-        if is_logged_in; then
-            if [ "$notified" = "1" ]; then
-                dismiss
-                # last_url stays: the old URL can still be in the scrollback
-                # when the login token expires
-                notified=0
-            fi
-        else
-            url=$(find_login_url)
-            if [ -n "$url" ] && [ "$url" != "$last_url" ]; then
-                notify "$url"
-                last_url="$url"
+        # /login shows a URL while the old login is still valid, so the
+        # notification goes once the saved login has changed
+        if [ "$notified" = "1" ] && [ "$(login_stamp)" != "$stamp" ] && is_logged_in; then
+            dismiss
+            notified=0
+        fi
+        url=$(find_login_url)
+        if [ -n "$url" ] && [[ "$announced" != *" $url "* ]]; then
+            stamp=$(login_stamp)
+            if notify "$url"; then
+                announced+="$url "
                 notified=1
             fi
         fi

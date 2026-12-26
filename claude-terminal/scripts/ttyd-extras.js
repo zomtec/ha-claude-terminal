@@ -42,6 +42,12 @@
         return Uint8Array.from(atob(b64), function (c) { return c.charCodeAt(0); });
     }
 
+    // Pasted back into the terminal, control characters could end the paste
+    // early and run a command. Only tabs and line breaks belong in a copy.
+    function cleanText(text) {
+        return text.replace(/\r\n?/g, '\n').replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '');
+    }
+
     // Decode an OSC 52 payload, `<selection>;<base64 | '?'>`. Returns
     // { kind: 'write', text } | { kind: 'read' } | { kind: 'oversize' } |
     // { kind: 'invalid' }. Invalid UTF-8 decodes lossily to U+FFFD.
@@ -56,7 +62,7 @@
         if (!BASE64.test(payload)) return { kind: 'invalid' };
 
         try {
-            return { kind: 'write', text: new TextDecoder().decode(b64ToBytes(payload)) };
+            return { kind: 'write', text: cleanText(new TextDecoder().decode(b64ToBytes(payload))) };
         } catch (e) {
             return { kind: 'invalid' };
         }

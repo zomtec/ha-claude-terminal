@@ -332,6 +332,29 @@ check_cpu_features() {
     fi
 }
 
+# install_packages <kind> <space-separated packages> <install command...>
+# One bad name makes apk and pip refuse the whole list, so each package then
+# gets its own try. Not with options in the list: they belong to all packages.
+install_packages() {
+    local kind=$1 packages=$2 package
+    shift 2
+    [ -n "$packages" ] || return 0
+
+    bashio::log.info "Installing persistent $kind packages: $packages"
+    # shellcheck disable=SC2086
+    if "$@" $packages; then
+        bashio::log.info "$kind packages installed successfully"
+        return 0
+    fi
+    if [[ "$packages" != *" "* || " $packages" == *" -"* ]]; then
+        bashio::log.warning "Could not install the $kind packages: $packages"
+        return 0
+    fi
+    for package in $packages; do
+        "$@" "$package" || bashio::log.warning "Could not install the $kind package $package"
+    done
+}
+
 # Install persistent packages from config and saved state. Runs in the
 # background: it needs the network.
 install_persistent_packages() {
@@ -359,27 +382,8 @@ install_persistent_packages() {
     apk_packages=$(echo "$apk_packages" | tr ' ' '\n' | sort -u | tr '\n' ' ' | xargs)
     pip_packages=$(echo "$pip_packages" | tr ' ' '\n' | sort -u | tr '\n' ' ' | xargs)
 
-    # Install APK packages
-    if [ -n "$apk_packages" ]; then
-        bashio::log.info "Installing persistent APK packages: $apk_packages"
-        # shellcheck disable=SC2086
-        if apk add --no-cache $apk_packages; then
-            bashio::log.info "APK packages installed successfully"
-        else
-            bashio::log.warning "Some APK packages failed to install"
-        fi
-    fi
-
-    # Install pip packages
-    if [ -n "$pip_packages" ]; then
-        bashio::log.info "Installing persistent pip packages: $pip_packages"
-        # shellcheck disable=SC2086
-        if pip3 install --break-system-packages --no-cache-dir $pip_packages; then
-            bashio::log.info "pip packages installed successfully"
-        else
-            bashio::log.warning "Some pip packages failed to install"
-        fi
-    fi
+    install_packages APK "$apk_packages" apk add --no-cache
+    install_packages pip "$pip_packages" pip3 install --break-system-packages --no-cache-dir
 }
 
 # Deliver Claude Code's OAuth login URL as a clickable HA notification the
@@ -681,6 +685,9 @@ start_web_terminal() {
     # every drag to tmux. Shift forces a browser-side selection elsewhere,
     # but on macOS that is Option, and only when this option is set (it is
     # off by default), so the documented Mac workaround did nothing (#125).
+    #
+    # disableLeaveAlert: ttyd warns that closing the page ends the command,
+    # but tmux keeps it running.
     exec ttyd \
         --port "${port}" \
         --interface lo \
@@ -689,6 +696,7 @@ start_web_terminal() {
         --client-option "theme=${ttyd_theme}" \
         --client-option fontSize=14 \
         --client-option macOptionClickForcesSelection=true \
+        --client-option disableLeaveAlert=true \
         "${index_args[@]}" \
         tmux new-session -A -s claude -c "$workdir" "$session_command"
 }
