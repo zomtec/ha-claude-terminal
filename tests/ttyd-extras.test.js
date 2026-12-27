@@ -120,6 +120,7 @@ function loadPage({ secure = true, clipboard = 'ok', gesture = true, touch = fal
     const copied = [];
     const listeners = new Set();
     const pasteListeners = new Set();
+    const pointerListeners = new Set();
     const toasts = [];
     const bars = [];
     const pasted = [];
@@ -133,7 +134,7 @@ function loadPage({ secure = true, clipboard = 'ok', gesture = true, touch = fal
         body: { style: {}, appendChild: (el) => (el.target ? links : el.attributes.role === 'toolbar' ? bars : toasts).push(el) },
         documentElement: element(),
         createElement: element,
-        addEventListener: (type, fn) => { ({ copy: listeners, paste: pasteListeners })[type].add(fn); },
+        addEventListener: (type, fn) => { ({ copy: listeners, paste: pasteListeners, pointerdown: pointerListeners })[type].add(fn); },
         removeEventListener: (type, fn) => { ({ copy: listeners, paste: pasteListeners })[type].delete(fn); },
         execCommand: (cmd) => {
             if (!gesture) return false;
@@ -197,6 +198,8 @@ function loadPage({ secure = true, clipboard = 'ok', gesture = true, touch = fal
         copied,
         toast: () => (toasts[0] ? toasts[0].textContent : null),
         tapToast: () => toasts[0].click(),
+        toastVisible: () => toasts[0].style.opacity === '1',
+        touch: (onToast) => pointerListeners.forEach((fn) => fn({ target: onToast ? toasts[0] : {} })),
         tick: () => intervals.forEach((fn) => fn()),
         osc: (data) => handlers[handlers.length - 1].fn(data),
     };
@@ -274,6 +277,16 @@ test('a tap on the message copies the text', async () => {
     await settle();
     assert.strictEqual(page.written.pop(), 'tap:word');
     assert.match(page.toast(), /Copied/);
+});
+
+test('a tap elsewhere dismisses the message, a tap on it does not', async () => {
+    const page = loadPage({ clipboard: 'denied', gesture: false });
+    page.osc(`c;${b64('word')}`);
+    await settle();
+    page.touch(true);
+    assert.ok(page.toastVisible());
+    page.touch(false);
+    assert.ok(!page.toastVisible());
 });
 
 test('registers again if ttyd replaces window.term, and only once per instance', () => {

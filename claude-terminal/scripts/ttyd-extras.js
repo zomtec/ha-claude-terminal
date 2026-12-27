@@ -169,6 +169,11 @@
     var toast = null;
     var toastTimer = 0;
     var toastTap = null;
+    function hideToast() {
+        toast.style.opacity = '0';
+        toast.style.pointerEvents = 'none';
+    }
+
     function notify(message, ok, onTap) {
         if (!toast) {
             toast = doc.createElement('div');
@@ -181,6 +186,10 @@
             toast.addEventListener('mousedown', function (event) { event.preventDefault(); });
             toast.addEventListener('click', function () { if (toastTap) toastTap(); });
             doc.body.appendChild(toast);
+            // A tap anywhere else dismisses it
+            doc.addEventListener('pointerdown', function (event) {
+                if (event.target !== toast) hideToast();
+            }, true);
         }
         toast.textContent = message;
         toast.style.color = ok ? '#c0caf5' : '#e0af68';
@@ -190,10 +199,7 @@
         toast.style.pointerEvents = onTap ? 'auto' : 'none';
         toast.style.cursor = onTap ? 'pointer' : '';
         win.clearTimeout(toastTimer);
-        toastTimer = win.setTimeout(function () {
-            toast.style.opacity = '0';
-            toast.style.pointerEvents = 'none';
-        }, onTap ? 15000 : ok ? 1500 : 5000);
+        toastTimer = win.setTimeout(hideToast, ok ? 1500 : 5000);
     }
 
     // Safari, among others, only allows a copy right after a tap or click, and
