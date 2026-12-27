@@ -57,17 +57,30 @@ dismiss
 announced=" "
 notified=0
 stamp=""
+missing=0
 
 while true; do
-    if tmux has-session -t claude 2>/dev/null; then
-        # /login shows a URL while the old login is still valid, so the
-        # notification goes once the saved login has changed
-        if [ "$notified" = "1" ] && [ "$(login_stamp)" != "$stamp" ] && is_logged_in; then
-            dismiss
+    url=$(find_login_url)
+
+    # /login shows a URL while the old login is still valid, so the
+    # notification goes once the saved login has changed
+    if [ "$notified" = "1" ] && [ "$(login_stamp)" != "$stamp" ] && is_logged_in; then
+        dismiss
+        notified=0
+    fi
+
+    if [ -z "$url" ]; then
+        # Finished or cancelled with Esc. Twice in a row: Claude may just be
+        # redrawing. It can show the same URL again later, so forget it.
+        missing=$((missing + 1))
+        if [ "$missing" -eq 2 ]; then
+            [ "$notified" = "0" ] || dismiss
             notified=0
+            announced=" "
         fi
-        url=$(find_login_url)
-        if [ -n "$url" ] && [[ "$announced" != *" $url "* ]]; then
+    else
+        missing=0
+        if [[ "$announced" != *" $url "* ]]; then
             stamp=$(login_stamp)
             if notify "$url"; then
                 announced+="$url "

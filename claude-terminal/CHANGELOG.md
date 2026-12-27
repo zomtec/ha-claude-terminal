@@ -9,7 +9,7 @@
 - Copying works on iPhones and iPads: where the browser blocks a copy, tap the **Tap here to copy** message.
 - Programs in the terminal can no longer read what you last copied there, or hide control characters in copied text that could run a command when you paste it.
 - The browser no longer warns when you close or reload the terminal; the session keeps running.
-- The login notification also appears for `/login` while you are still logged in, and is sent again if Home Assistant was not ready.
+- The login notification also appears for `/login` while you are still logged in, and is sent again if Home Assistant was not ready. It goes away when you cancel the login.
 - One wrong name in the extra apk or pip packages no longer keeps the others from being installed.
 
 Most of these were found in the forks by [ReyvanZA](https://github.com/ReyvanZA/home-assistant-addons), [owine](https://github.com/owine/claude-terminal-home-assistant) and [ESJavadex](https://github.com/ESJavadex/claude-code-ha).

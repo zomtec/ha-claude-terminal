@@ -124,3 +124,10 @@ test('the watcher does not announce an older URL again when the newer one is gon
         start; echo '${URL}2' > "$DIR/pane1"; sleep 1; rm "$DIR/pane1"; sleep 1`);
     assert.deepStrictEqual(calls, ['dismiss', 'create', 'create']);
 });
+
+test('the watcher withdraws a cancelled login and announces the same URL again', () => {
+    const calls = watch([[...WRAPPED, '']], `
+        start; mv "$DIR/pane0" "$DIR/hidden"; echo prompt > "$DIR/pane0"; sleep 1
+        mv "$DIR/hidden" "$DIR/pane0"; sleep 1`);
+    assert.deepStrictEqual(calls, ['dismiss', 'create', 'dismiss', 'create']);
+});
