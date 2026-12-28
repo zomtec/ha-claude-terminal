@@ -13,8 +13,10 @@ docker build -t local/claude-terminal ./claude-terminal
 tests/boot-test.sh local/claude-terminal
 ```
 
-GitHub builds and boot-tests the images for amd64 and aarch64, and scans for
-known vulnerabilities.
+GitHub builds and boot-tests the images for amd64 and aarch64. It scans for
+known vulnerabilities in every pull request that changes the add-on, after each
+release and weekly. Findings show up under Security, Code scanning; they don't
+fail a check.
 
 ## Testing on Home Assistant
 
