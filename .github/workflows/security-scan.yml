@@ -4,12 +4,15 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - "claude-terminal/Dockerfile"
-      - "claude-terminal/run.sh"
+      - "claude-terminal/**"
       - ".github/workflows/security-scan.yml"
   schedule:
     # Weekly scan to catch newly disclosed CVEs
     - cron: "23 7 * * 1"
+  # Every release, once its images are published
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -19,6 +22,7 @@ permissions:
 jobs:
   trivy:
     name: Container vulnerability scan
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
