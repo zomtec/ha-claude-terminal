@@ -12,7 +12,9 @@
 - The login notification also appears for `/login` while you are still logged in, and is sent again if Home Assistant was not ready. It goes away when you cancel the login.
 - One wrong name in the extra apk or pip packages no longer keeps the others from being installed.
 
-Most of these were found in the forks by [ReyvanZA](https://github.com/ReyvanZA/home-assistant-addons), [owine](https://github.com/owine/claude-terminal-home-assistant) and [ESJavadex](https://github.com/ESJavadex/claude-code-ha).
+**Security:** the update includes the fix for a vulnerability in `vim` (CVE-2026-160591) and removes `tempio`, an unused program with outdated libraries.
+
+Most of the fixes above were found in the forks by [ReyvanZA](https://github.com/ReyvanZA/home-assistant-addons), [owine](https://github.com/owine/claude-terminal-home-assistant) and [ESJavadex](https://github.com/ESJavadex/claude-code-ha).
 
 ## 4.0.0
 
