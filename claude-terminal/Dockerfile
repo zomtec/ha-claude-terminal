@@ -14,6 +14,8 @@ LABEL \
 # the network (ttyd/tmux/jq were previously apk-installed on every boot).
 # apk upgrade first: the base image's own packages are only as fresh as its
 # last publish, and Alpine ships CVE fixes as package revisions in between.
+# tempio comes with the base image; nothing here uses it, and its outdated Go
+# libraries would fail the security scan.
 RUN apk upgrade --no-cache \
     && apk add --no-cache \
     bash \
@@ -35,7 +37,8 @@ RUN apk upgrade --no-cache \
     ttyd \
     vim \
     wget \
-    yq
+    yq \
+    && rm /usr/bin/tempio
 
 # uv from PyPI, pinned rather than from apk: uv versions move faster than
 # Alpine's. musllinux wheels exist for both arches.
