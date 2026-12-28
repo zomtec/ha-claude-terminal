@@ -19,7 +19,7 @@ find_login_url() {
             if (url ~ /\/oauth\/authorize/) found = url
             url = ""; collecting = 0
         }
-        $0 ~ /https:\/\/(claude\.(com|ai)|console\.anthropic\.com|platform\.claude\.com)/ {
+        $0 ~ /https:\/\/(claude\.(com|ai)|console\.anthropic\.com|platform\.claude\.com)\// {
             finish()
             match($0, /https:\/\/[A-Za-z0-9._~:\/?#@!$&()*+,;=%-]*/)
             url = substr($0, RSTART, RLENGTH)

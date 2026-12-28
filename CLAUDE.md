@@ -20,7 +20,7 @@ podman run -p 7681:7681 -v $(pwd)/config:/config local/claude-terminal
 hadolint ./claude-terminal/Dockerfile
 shellcheck -s bash -e SC1008 -e SC1091 claude-terminal/run.sh claude-terminal/scripts/*.sh tests/*.sh
 
-# Unit tests (browser page script, login URL)
+# Unit tests (browser page script, login URL, extra packages)
 node --test tests/*.test.js
 
 # Boot test of a built image
