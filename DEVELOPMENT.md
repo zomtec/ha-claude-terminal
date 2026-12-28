@@ -15,8 +15,8 @@ tests/boot-test.sh local/claude-terminal
 
 GitHub builds and boot-tests the images for amd64 and aarch64. It scans for
 known vulnerabilities in every pull request that changes the add-on, after each
-release and weekly. Findings show up under Security, Code scanning; they don't
-fail a check.
+release and weekly. All findings show up under Security, Code scanning; severe
+ones that have an update also fail the scan. The scan is not a required check.
 
 ## Testing on Home Assistant
 
