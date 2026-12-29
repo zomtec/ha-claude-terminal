@@ -23,6 +23,10 @@
 // While Claude shows its login URL, a tappable link to it appears on top: the
 // URL wraps over several lines, and xterm.js links need a mouse.
 //
+// Reconnect: ttyd tries once when the connection drops, usually too early
+// after sleep or during a restart, and then waits for Enter. This presses it
+// as soon as the add-on answers again.
+//
 // The decoder, key filter and key sequences are pure and exported for the
 // Node tests in tests/.
 (function (root) {
@@ -432,6 +436,91 @@
         // iOS zooms in on focus when the text is smaller than 16px
         if (term.textarea) term.textarea.style.fontSize = '16px';
     }
+
+    // --- Reconnect ---
+
+    var RETRY_SECONDS = [1, 2, 5, 10];
+    // Background tabs run timers once a minute; a longer gap means sleep
+    var SLEEP_MS = 90000;
+
+    var socket = null;
+    var disconnected = false;
+    var wasDown = false;
+    var attempt = 0;
+    var retryTimer = 0;
+    var lastTick = Date.now();
+
+    // tmux's last words when the session was ended or detached on purpose
+    function sessionLeft() {
+        var buffer = win.term.buffer.active;
+        for (var i = buffer.length - 1; i >= 0; i--) {
+            var text = buffer.getLine(i).translateToString(true);
+            if (text) return /^\[(exited|detached)\b/.test(text);
+        }
+        return false;
+    }
+
+    function pressEnter() {
+        ['keydown', 'keyup'].forEach(function (type) {
+            win.term.textarea.dispatchEvent(new win.KeyboardEvent(type, { key: 'Enter', keyCode: 13 }));
+        });
+    }
+
+    function retry() {
+        win.clearTimeout(retryTimer);
+        // A hidden tab waits until it is shown
+        if (!disconnected || doc.hidden) return;
+        var delay = RETRY_SECONDS[Math.min(attempt++, RETRY_SECONDS.length - 1)];
+        retryTimer = win.setTimeout(retry, delay * 1000);
+        win.fetch('token', { cache: 'no-store' }).then(function (response) {
+            if (!response.ok) wasDown = true;
+            else if (disconnected && (wasDown || !sessionLeft())) pressEnter();
+            else win.clearTimeout(retryTimer);
+        }, function () { wasDown = true; });
+    }
+
+    function retryNow() {
+        attempt = 0;
+        retry();
+    }
+
+    function onSocket(created) {
+        socket = created;
+        disconnected = false;
+        created.addEventListener('message', function () {
+            attempt = 0;
+            wasDown = false;
+        });
+        created.addEventListener('close', function () {
+            if (created !== socket) return;
+            disconnected = true;
+            win.clearTimeout(retryTimer);
+            retryTimer = win.setTimeout(retry, RETRY_SECONDS[Math.min(attempt, RETRY_SECONDS.length - 1)] * 1000);
+        });
+    }
+
+    // After sleep the browser can take minutes to notice a dead connection, or
+    // to close it, so ttyd is told right away
+    function checkSleep() {
+        var now = Date.now();
+        var slept = now - lastTick > SLEEP_MS;
+        lastTick = now;
+        if (!slept || !socket || socket.readyState !== win.WebSocket.OPEN) return;
+        socket.close();
+        socket.dispatchEvent(new win.CloseEvent('close', { code: 1006 }));
+    }
+
+    // ttyd keeps its socket private, but opens it only after this script ran
+    win.WebSocket = new Proxy(win.WebSocket, {
+        construct: function (Target, args) {
+            var created = new Target(args[0], args[1]);
+            onSocket(created);
+            return created;
+        }
+    });
+    win.addEventListener('online', retryNow);
+    doc.addEventListener('visibilitychange', retryNow);
+    win.setInterval(checkSleep, 1000);
 
     // ttyd creates window.term once its page has mounted, and the instance
     // has outlived reconnects so far; checking for a new one stays cheap

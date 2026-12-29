@@ -111,9 +111,9 @@ function loadPage({ secure = true, clipboard = 'ok', gesture = true, touch = fal
         input: (data, wasUserInput) => term._core.coreService.triggerDataEvent(data, wasUserInput),
         modes: { applicationCursorKeysMode: false },
         rows: 10,
-        buffer: { active: { viewportY: 0, getLine: (i) => screen[i] && { translateToString: () => screen[i] } } },
+        buffer: { active: { viewportY: 0, get length() { return screen.length; }, getLine: (i) => screen[i] !== undefined && { translateToString: () => screen[i] } } },
         paste: (text) => pasted.push(text),
-        textarea: element(),
+        textarea: Object.assign(element(), { dispatchEvent: (event) => pressed.push(event) }),
         _core: { coreService: { triggerDataEvent: (data, wasUserInput) => inputs.push({ data, wasUserInput }) } },
     };
     const written = [];
@@ -128,13 +128,20 @@ function loadPage({ secure = true, clipboard = 'ok', gesture = true, touch = fal
     const screen = [];
     const pageListeners = {};
     let resizes = 0;
+    const pressed = [];
+    const timers = new Map();
+    const events = {};
+    const sockets = [];
+    const server = { status: 200, requests: 0 };
+    let now = 0;
+    let lastTimer = 0;
     const intervals = [];
 
     const doc = {
         body: { style: {}, appendChild: (el) => (el.target ? links : el.attributes.role === 'toolbar' ? bars : toasts).push(el) },
         documentElement: element(),
         createElement: element,
-        addEventListener: (type, fn) => { ({ copy: listeners, paste: pasteListeners, pointerdown: pointerListeners })[type].add(fn); },
+        addEventListener: (type, fn) => { (({ copy: listeners, paste: pasteListeners, pointerdown: pointerListeners })[type] || { add: (f) => { events[type] = f; } }).add(fn); },
         removeEventListener: (type, fn) => { ({ copy: listeners, paste: pasteListeners })[type].delete(fn); },
         execCommand: (cmd) => {
             if (!gesture) return false;
@@ -162,13 +169,27 @@ function loadPage({ secure = true, clipboard = 'ok', gesture = true, touch = fal
         isSecureContext: secure,
         navigator: { clipboard: navigatorClipboard },
         setInterval: (fn) => intervals.push(fn),
-        setTimeout: () => 0,
-        clearTimeout() {},
+        setTimeout: (fn, ms) => { timers.set(++lastTimer, { fn, at: now + ms }); return lastTimer; },
+        clearTimeout: (id) => timers.delete(id),
+        Date: { now: () => now },
+        KeyboardEvent: class { constructor(type, init) { Object.assign(this, { type }, init); } },
+        fetch: () => {
+            server.requests++;
+            return server.status ? Promise.resolve({ ok: server.status === 200 }) : Promise.reject(new Error('offline'));
+        },
+        CloseEvent: class { constructor(type, init) { Object.assign(this, { type }, init); } },
+        WebSocket: class {
+            static OPEN = 1;
+            constructor() { this.listeners = {}; this.readyState = 1; sockets.push(this); }
+            addEventListener(type, fn) { this.listeners[type] = fn; }
+            dispatchEvent(event) { this.told = event.code; }
+            close() { this.closed = true; }
+        },
         atob: (s) => Buffer.from(s, 'base64').toString('latin1'),
         matchMedia: () => ({ matches: touch }),
         innerHeight: 600,
         visualViewport: { offsetTop: 0, height: 600, addEventListener: (type, fn) => { pageListeners[type] = fn; } },
-        addEventListener() {},
+        addEventListener: (type, fn) => { events[type] = fn; },
         dispatchEvent: () => { resizes++; },
         Event: class {},
         TextDecoder,
@@ -191,6 +212,25 @@ function loadPage({ secure = true, clipboard = 'ok', gesture = true, touch = fal
             pageListeners.resize();
         },
         resizes: () => resizes,
+        connect: () => new win.WebSocket('ws://x/ws', ['tty']),
+        socket: (type) => sockets[sockets.length - 1].listeners[type]({}),
+        sockets,
+        server,
+        fire: (type) => events[type]({}),
+        enters: () => pressed.filter((e) => e.type === 'keydown' && e.key === 'Enter').length,
+        // Lets the clock run in steps of one second
+        wait: async (seconds) => {
+            for (let i = 0; i < seconds; i++) {
+                now += 1000;
+                for (const [id, timer] of [...timers]) {
+                    if (timer.at > now) continue;
+                    timers.delete(id);
+                    timer.fn();
+                    await settle();
+                }
+            }
+        },
+        sleep: (seconds) => { now += seconds * 1000; },
         pasted,
         screen,
         link: () => links[0],
@@ -455,4 +495,81 @@ test('the login link follows what is on screen', () => {
     page.screen.length = 0;
     page.tick();
     assert.strictEqual(page.link().style.display, 'none');
+});
+
+// --- Reconnect ---
+
+function droppedPage(screen = ['prompt']) {
+    const page = loadPage();
+    page.screen.push(...screen);
+    page.connect();
+    page.socket('message');
+    page.socket('close');
+    return page;
+}
+
+test('reconnects once the add-on answers again', async () => {
+    const page = droppedPage();
+    page.server.status = 502;
+    await page.wait(20);
+    assert.strictEqual(page.enters(), 0);
+    page.server.status = 200;
+    await page.wait(10);
+    assert.strictEqual(page.enters(), 1);
+    page.connect();
+    const { requests } = page.server;
+    await page.wait(60);
+    assert.strictEqual(page.server.requests, requests);
+});
+
+test('keeps trying while the network is down, and at once when it is back', async () => {
+    const page = droppedPage();
+    page.server.status = 0;
+    await page.wait(60);
+    page.server.status = 200;
+    page.fire('online');
+    await settle();
+    assert.strictEqual(page.enters(), 1);
+});
+
+test('never presses Enter while connected', async () => {
+    const page = loadPage();
+    page.connect();
+    page.fire('online');
+    page.fire('visibilitychange');
+    await page.wait(60);
+    assert.strictEqual(page.enters(), 0);
+    assert.strictEqual(page.server.requests, 0);
+});
+
+test('leaves a session that was ended or detached on purpose', async () => {
+    for (const line of ['[exited]', '[detached (from session claude)]']) {
+        const page = droppedPage(['prompt', line, '']);
+        await page.wait(60);
+        assert.strictEqual(page.enters(), 0);
+        assert.strictEqual(page.server.requests, 1);
+    }
+});
+
+test('a hidden tab waits until it is shown', async () => {
+    const page = droppedPage();
+    page.win.document.hidden = true;
+    await page.wait(60);
+    assert.strictEqual(page.server.requests, 0);
+    page.win.document.hidden = false;
+    page.fire('visibilitychange');
+    await settle();
+    assert.strictEqual(page.enters(), 1);
+});
+
+test('drops the old connection after sleep, but not in a background tab', () => {
+    const page = loadPage();
+    page.connect();
+    page.sleep(61);
+    page.tick();
+    assert.ok(!page.sockets[0].closed);
+    page.sleep(3600);
+    page.tick();
+    assert.ok(page.sockets[0].closed);
+    assert.strictEqual(page.sockets[0].told, 1006);
 });

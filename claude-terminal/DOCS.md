@@ -52,6 +52,7 @@ persist-install apk htop   # install packages that survive restarts
 
 ### Terminal tips
 
+- **Reconnecting**: after sleep, a network drop or a restart of the add-on or Home Assistant, the terminal reconnects by itself, usually within a few seconds of the add-on being reachable. If you ended or detached the session yourself, press `Enter` to open it again.
 - **Scrolling**: use the mouse wheel — tmux copy-mode opens automatically. Press `q` to jump back to the bottom.
 - **Copying**: drag to select, or double-click a word or triple-click a line. When you let go, the selection is copied to your clipboard and a small "Copied to clipboard" message appears in the corner. This works for Claude Code's own copy actions too (such as "press c to copy").
 - **If the browser blocks it** (common on iPhones and iPads, and over plain-HTTP Home Assistant): a **Tap here to copy** message appears instead. Tap or click it. If that doesn't work either, hold **Shift** while you drag (**Option** on macOS). That bypasses tmux and uses the browser terminal's own selection, which is copied as soon as you release (a ✂ flashes). Wrapped lines are copied with line breaks, so rejoin long ones (like URLs) by hand.
