@@ -62,6 +62,12 @@ curl -X GET http://localhost:7681/
 - **ttyd's own page, plus one script.** Browser-side code lives in `scripts/ttyd-extras.js` (OSC 52 clipboard, Shift+Enter, key bar and login link on touch devices), which `build-ttyd-index.sh` injects into ttyd's built-in page at image build; run.sh serves it with `ttyd --index`. The key bar and login link only stand in for what touch devices can't do in the terminal; add no other UI. Change nothing else in that page, and never put a Node/Express wrapper in front of ttyd. Its unit tests are in `tests/`.
 - **No custom session UI.** tmux `new-session -A` handles reconnects; Claude Code's own `-c`/`-r` handle continue/resume.
 
+## Working in Threads
+
+- **One thread per pull request.** A thread takes care of a single pull request, including its review findings and CI fixes. Once it is merged, the thread reports the result and any open items and is closed. The next pull request starts in a new thread, even if it belongs to the same plan.
+- **A plan for larger changes may have its own thread** that manages the plan. That thread does not implement any pull requests itself.
+- **Have larger or complex changes reviewed** by a second, independent Claude in a separate review thread before merging.
+
 ## Development Notes
 
 ### Local Container Testing
