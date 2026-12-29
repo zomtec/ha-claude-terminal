@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.0.2
+
+**Fixed:**
+- The terminal reconnects by itself after sleep, a network drop or a restart of the add-on or Home Assistant. Before, it often stopped at "Press ⏎ to Reconnect".
+
+The idea comes from the fork by [ESJavadex](https://github.com/ESJavadex/claude-code-ha).
+
 ## 4.0.1
 
 **Fixed:**
