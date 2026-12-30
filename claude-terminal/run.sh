@@ -712,6 +712,21 @@ setup_ha_mcp() {
     fi
 }
 
+# Test version only: report whether the ha-mcp secret path shows in arguments
+report_secret_path() {
+    local file=/data/ha-mcp/secret_path deadline=$((SECONDS + 900)) shown=no registered=no
+    until curl -s -o /dev/null --max-time 2 http://127.0.0.1:9584/up; do
+        if [ "$SECONDS" -ge "$deadline" ]; then
+            bashio::log.warning "TEST: ha-mcp did not start within 15 minutes"
+            return 0
+        fi
+        sleep 5
+    done
+    if grep -qsaF -f "$file" /proc/[0-9]*/cmdline; then shown=yes; fi
+    if grep -qF -f "$file" "$HOME/.claude.json" 2>/dev/null; then registered=yes; fi
+    bashio::log.info "TEST: ha-mcp runs; registered: ${registered}; secret path in process arguments: ${shown}"
+}
+
 # Main execution
 main() {
     bashio::log.info "Starting Claude Terminal add-on..."
@@ -729,6 +744,7 @@ main() {
     install_persistent_packages &
     start_login_url_watcher
     setup_ha_mcp
+    report_secret_path &
     start_ingress_proxy
     start_web_terminal
 }
