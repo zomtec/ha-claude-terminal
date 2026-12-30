@@ -36,6 +36,7 @@ ha_mcp_run_server() {
         # every version, so let uv consider all indexes (#77/#79)
         # ha-mcp needs the inherited SUPERVISOR_TOKEN for logs and app details.
         # awk: keep request lines, which carry the secret path, out of the log.
+        # The path never goes into arguments: every process list shows them.
         HOMEASSISTANT_URL="http://supervisor/core" \
         HOMEASSISTANT_TOKEN="$SUPERVISOR_TOKEN" \
         MCP_HOST="${HA_MCP_ADDRESS%:*}" \
@@ -48,7 +49,7 @@ ha_mcp_run_server() {
         HAMCP_BACKUP_DIR="$HA_MCP_DATA_DIR/backups" \
             uvx --python 3.14 --index-strategy unsafe-best-match \
             --from "ha-mcp@${version}" ha-mcp-web </dev/null 2>&1 \
-            | awk -v secret="$secret_path" '!index($0, secret) { print; fflush() }' || true
+            | SECRET="$secret_path" awk '!index($0, ENVIRON["SECRET"]) { print; fflush() }' || true
         bashio::log.warning "ha-mcp stopped; restarting in 10s"
         sleep 10
     done
@@ -76,7 +77,9 @@ ha_mcp_register() {
         return 0
     fi
     ha_mcp_unregister
-    timeout 30 claude mcp add --scope user --transport http home-assistant "$url" >/dev/null
+    # "-" reads the entry from stdin, so the secret path is in no argument
+    printf '{"type":"http","url":"%s"}' "$url" \
+        | timeout 30 claude mcp add-json --scope user home-assistant - >/dev/null
 }
 
 configure_ha_mcp_server() {

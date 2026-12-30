@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.0.3
+
+**Security:** the secret path of ha-mcp no longer shows up in the add-on's process list.
+
 ## 4.0.2
 
 **Fixed:**

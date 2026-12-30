@@ -82,6 +82,15 @@ start closed "$shell" -e SUPERVISOR_TOKEN=ci-no-supervisor
 finish
 
 # --- ha-mcp starts and is registered; it runs without Home Assistant too ---
+# The wrapper records the arguments of every claude call
+data=$(mktemp -d)
+mkdir -p "$data/home/.local/bin"
+cat > "$data/home/.local/bin/claude" <<'WRAPPER'
+#!/bin/bash
+printf '%s\n' "$@" >> /data/args
+exec /usr/local/bin/claude "$@"
+WRAPPER
+chmod +x "$data/home/.local/bin/claude"
 start ha-mcp '{"auto_launch_claude": false, "claude_auto_update": false}' -e SUPERVISOR_TOKEN=ci-no-supervisor
 wait_for 120 "ha-mcp did not start" in_addon curl -s -o /dev/null http://127.0.0.1:9584/up
 answer=$(in_addon bash -c 'curl -s --max-time 30 "http://127.0.0.1:9584$(cat /data/ha-mcp/secret_path)" \
@@ -89,7 +98,13 @@ answer=$(in_addon bash -c 'curl -s --max-time 30 "http://127.0.0.1:9584$(cat /da
     -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"boot-test\",\"version\":\"1\"}}}"')
 wanted=$(in_addon sed -n 's/^ha-mcp==//p' /opt/ha-mcp/requirements.txt)
 [[ "$answer" == *"\"version\":\"$wanted\""* ]] || fail "ha-mcp $wanted does not answer: ${answer:0:300}"
-in_addon jq -e '.mcpServers["home-assistant"]' /data/home/.claude.json >/dev/null || fail "ha-mcp is not registered for every directory"
+in_addon bash -c '[ "$(jq -r ".mcpServers[\"home-assistant\"] | .type + .url" /data/home/.claude.json)" \
+    = "httphttp://127.0.0.1:9584$(cat /data/ha-mcp/secret_path)" ]' || fail "ha-mcp is not registered for every directory"
+# The secret path is in no process argument; -f keeps it out of grep's own
+in_addon grep -q home-assistant /data/args || fail "the registration did not go through the wrapper"
+if in_addon bash -c 'cat /data/args /proc/[0-9]*/cmdline 2>/dev/null | grep -qaF -f /data/ha-mcp/secret_path'; then
+    fail "the secret path of ha-mcp shows in process arguments"
+fi
 finish
 
 # --- Remote Control server mode, with a stand-in for the installed Claude ---

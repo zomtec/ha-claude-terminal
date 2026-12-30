@@ -587,7 +587,8 @@ publish_ha_mcp_page() {
 log_ha_mcp_page_url() {
     local page
     page="$(cat /data/ha-mcp/secret_path)/settings" || return 0
-    until curl -fs --max-time 5 -o /dev/null "http://127.0.0.1:9584$page"; do
+    # -K -: the URL with the secret path must not show in the process list
+    until printf 'url = "http://127.0.0.1:9584%s"\n' "$page" | curl -fs --max-time 5 -o /dev/null -K -; do
         sleep 5
     done
     bashio::log.info "ha-mcp settings page: http://$1$page"
