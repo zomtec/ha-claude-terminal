@@ -27,6 +27,7 @@ a test branch:
    - remove `image:`, so Home Assistant builds the add-on itself
    - set `name` and `panel_title` to `Claude Terminal (test)`
    - set `version` to `x.y.z-test.1`
+   - add `stage: experimental`, so the store marks it as experimental
 2. In Home Assistant, add the repository with the branch name at the end:
    `https://github.com/zomtec/ha-claude-terminal#<branch>`
 3. Install **Claude Terminal (test)**. It has its own data, so log in again.
